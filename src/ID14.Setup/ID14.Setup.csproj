@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Setup</AssemblyName>
+    <RootNamespace>ID14.Setup</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\ID14.Panel\app.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>iD14 Open Driver</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE.txt" />
+    <!-- built by build-installer.ps1: the published service + panel + driver INF -->
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\out\payload.zip" LogicalName="payload.zip" Condition="Exists('$(MSBuildThisFileDirectory)..\..\out\payload.zip')" />
+  </ItemGroup>
+
+</Project>

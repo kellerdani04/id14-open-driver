@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ID14.Core/ID14.Core.csproj" />
+  <Project Path="ID14.Panel/ID14.Panel.csproj" />
+  <Project Path="ID14.Probe/ID14.Probe.csproj" />
+  <Project Path="ID14.Service/ID14.Service.csproj" />
+  <Project Path="ID14.Setup/ID14.Setup.csproj" />
+</Solution>

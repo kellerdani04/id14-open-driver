@@ -1,0 +1,46 @@
+; id14.inf - binds Microsoft's WinUSB driver to the Audient iD14 (MkI) audio
+; function (MI_00: AudioControl + both streaming interfaces), instead of the
+; in-box usbaudio2 driver, whose start hangs on this device. Audio streaming and
+; mixer control are then done by the iD14 Open Driver service in user mode.
+; No custom kernel code: winusb.sys is Microsoft's own signed driver.
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = USBDevice
+ClassGUID   = {88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider    = %ProviderName%
+CatalogFile = id14.cat
+DriverVer   = 12/06/2026,2.0.1.0
+PnpLockdown = 1
+
+[Manufacturer]
+%ProviderName% = Devices,NTamd64,NTarm64
+
+[Devices.NTamd64]
+%DeviceName% = USB_Install, USB\VID_2708&PID_0002&MI_00
+
+[Devices.NTarm64]
+%DeviceName% = USB_Install, USB\VID_2708&PID_0002&MI_00
+
+[USB_Install]
+Include = winusb.inf
+Needs   = WINUSB.NT
+
+[USB_Install.Services]
+Include = winusb.inf
+Needs   = WINUSB.NT.Services
+
+[USB_Install.HW]
+AddReg = Dev_AddReg
+
+[Dev_AddReg]
+HKR,,DeviceInterfaceGUIDs,0x10000,"{3419406C-A009-4894-8046-91DA7FB5E373}"
+; never selectively suspend the audio function
+HKR,,DeviceIdleEnabled,0x00010001,0
+HKR,,DefaultIdleState,0x00010001,0
+HKR,,UserSetDeviceIdleEnabled,0x00010001,0
+HKR,,SystemWakeEnabled,0x00010001,0
+
+[Strings]
+ProviderName = "iD14 Open Driver"
+DeviceName   = "Audient iD14 (iD14 Open Driver)"

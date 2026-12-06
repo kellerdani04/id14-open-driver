@@ -1,0 +1,21 @@
+bin/
+obj/
+out/
+*.user
+.vs/
+*.log
+
+# driver catalog and certificate are made on each PC by setup, never committed
+driver/*.cat
+driver/*.cer
+driver/*.cdf
+driver/capture/
+# superseded by the installer
+driver/build-catalog.ps1
+driver/install-driver.ps1
+driver/uninstall-driver.ps1
+driver/capture-plugin.ps1
+
+# local screenshots and test output
+/panel*.png
+/service-test.log
