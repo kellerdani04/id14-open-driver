@@ -11,10 +11,13 @@ namespace ID14.Service;
 /// with WASAPI and feeds it through an asynchronous resampler into the USB playback stream, so the
 /// Windows audio clock and the card's crystal never have to agree. System L/R land on DAW 1/2.
 /// The capture side survives everything: missing cable, format changes, device resets.
+/// The cable's render endpoint claims hardware volume, so Windows leaves its volume slider and mute
+/// to the driver, which ignores them; the bridge reads them and applies them here instead.
 /// </summary>
 public sealed class SystemAudioBridge : IDisposable
 {
     const string CableCapture = "CABLE Output";
+    const string CableRender = "CABLE Input";
     readonly ILogger _log;
     readonly Thread _thread;
     readonly object _lock = new();
@@ -25,6 +28,10 @@ public sealed class SystemAudioBridge : IDisposable
     float[] _conv = Array.Empty<float>();
     DateTime _lastStats = DateTime.UtcNow;
     float _peak;
+    volatile float _gainTarget = 1f;   // Windows volume of "CABLE Input", linear; 0 when muted
+    float _gain = 1f;                  // ramped toward the target per frame, so slider moves don't click
+    float _volDb = float.NaN;         // NaN: not read (no endpoint), unity gain
+    bool _muted;
 
     public SystemAudioBridge(ILogger log)
     {
@@ -54,13 +61,47 @@ public sealed class SystemAudioBridge : IDisposable
         var rs = _rs;
         if (rs == null) return;
         rs.Read(dst, UsbPlayback.Channels, frames);
+        ApplyGain(dst, frames);
         foreach (var x in dst) { float a = Math.Abs(x); if (a > _peak) _peak = a; }
         if ((DateTime.UtcNow - _lastStats).TotalSeconds >= 10)
         {
             _lastStats = DateTime.UtcNow;
-            _log.LogInformation("system audio: {inR} -> {outR} Hz, buffer {fill:F1} ms, clock correction {ppm:F0} ppm, peak {pk:F1} dBFS, underruns {u}, overruns {o}",
-                rs.InputRate, rs.OutputRate, rs.FillMs, (rs.Correction - 1) * 1e6, 20 * Math.Log10(Math.Max(_peak, 1e-9)), rs.Underruns, rs.Overruns);
+            _log.LogInformation("system audio: {inR} -> {outR} Hz, buffer {fill:F1} ms, clock correction {ppm:F0} ppm, Windows volume {vol}, peak {pk:F1} dBFS, underruns {u}, overruns {o}",
+                rs.InputRate, rs.OutputRate, rs.FillMs, (rs.Correction - 1) * 1e6, _muted ? "muted" : float.IsNaN(_volDb) ? "not applied" : $"{_volDb:F1} dB",
+                20 * Math.Log10(Math.Max(_peak, 1e-9)), rs.Underruns, rs.Overruns);
             _peak = 0;
+        }
+    }
+
+    /// <summary>Scales by the Windows volume, ramping over about 10 ms when it changes.</summary>
+    void ApplyGain(Span<float> dst, int frames)
+    {
+        float target = _gainTarget, g = _gain;
+        const int ch = UsbPlayback.Channels;
+        if (g == target)
+        {
+            if (g != 1f) for (int i = 0; i < frames * ch; i++) dst[i] *= g;
+            return;
+        }
+        float step = Math.Max(Math.Abs(target - g) / 480f, 1e-6f);   // whole change in <= ~480 frames
+        for (int f = 0; f < frames; f++)
+        {
+            g = g < target ? Math.Min(g + step, target) : Math.Max(g - step, target);
+            for (int c = 0; c < ch; c++) dst[f * ch + c] *= g;
+        }
+        _gain = g;
+    }
+
+    /// <summary>Reads the cable's Windows volume and mute; unity gain when it cannot be read.</summary>
+    void PollVolume(AudioEndpointVolume? vol)
+    {
+        if (vol == null) { _volDb = float.NaN; _muted = false; _gainTarget = 1f; return; }
+        float db = vol.MasterVolumeLevel;
+        bool mute = vol.Mute;
+        if (db != _volDb || mute != _muted)
+        {
+            _volDb = db; _muted = mute;
+            _gainTarget = mute || db <= -95.5f ? 0f : MathF.Pow(10f, Math.Min(db, 0f) / 20f);
         }
     }
 
@@ -86,7 +127,22 @@ public sealed class SystemAudioBridge : IDisposable
                 _log.LogInformation("system audio bridge: capturing {name} ({rate} Hz, {ch} ch, {bits}-bit {enc})",
                     dev.FriendlyName, fmt.SampleRate, fmt.Channels, fmt.BitsPerSample, fmt.Encoding);
                 lastError = null;
-                WaitHandle.WaitAny(new[] { stopped.WaitHandle, _stopEvt.WaitHandle });
+                AudioEndpointVolume? vol = null;
+                try
+                {
+                    vol = en.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
+                            .FirstOrDefault(d => d.FriendlyName.StartsWith(CableRender, StringComparison.OrdinalIgnoreCase))
+                            ?.AudioEndpointVolume;
+                    if (vol == null) _log.LogWarning("system audio bridge: \"{name}\" not found, Windows volume is not applied", CableRender);
+                }
+                catch (Exception e) { _log.LogWarning("system audio bridge: cannot read the Windows volume ({msg})", e.Message); }
+                var waits = new[] { stopped.WaitHandle, _stopEvt.WaitHandle };
+                do
+                {
+                    try { PollVolume(vol); }
+                    catch (Exception e) { _log.LogWarning("system audio bridge: Windows volume lost ({msg})", e.Message); vol = null; PollVolume(null); }
+                }
+                while (WaitHandle.WaitAny(waits, 30) == WaitHandle.WaitTimeout);
                 if (!_stopEvt.IsSet) _log.LogWarning("system audio capture stopped ({why}); restarting", why?.Message ?? "device changed");
                 try { cap.StopRecording(); } catch { }
             }

@@ -37,7 +37,7 @@ drivers entirely:
   strips with cue sends, link, solo/cut, phase, tape labels, the monitor section, system settings,
   presets and keyboard shortcuts. It lives in the notification area.
 
-## Status (0.1.0)
+## Status (0.1.1)
 
 Tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
 

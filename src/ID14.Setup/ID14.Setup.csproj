@@ -11,7 +11,7 @@
     <RootNamespace>ID14.Setup</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\ID14.Panel\app.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>iD14 Open Driver</Product>
   </PropertyGroup>
   <ItemGroup>
