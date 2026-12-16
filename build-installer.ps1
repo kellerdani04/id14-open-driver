@@ -17,6 +17,11 @@ if ($LASTEXITCODE) { throw 'publishing the panel failed' }
 New-Item -ItemType Directory -Force (Join-Path $app 'driver') | Out-Null
 Copy-Item driver\id14.inf (Join-Path $app 'driver')
 Copy-Item LICENSE, README.md $app -ErrorAction SilentlyContinue
+# ASIO driver (native, 64-bit and 32-bit hosts)
+& (Join-Path $PSScriptRoot 'src\ID14.Asio\build.ps1') -OutDir (Join-Path $out 'asio-build')
+New-Item -ItemType Directory -Force (Join-Path $app 'asio') | Out-Null
+Copy-Item (Join-Path $out 'asio-build\x64\iD14Asio64.dll'), (Join-Path $out 'asio-build\x86\iD14Asio32.dll') (Join-Path $app 'asio')
+Remove-Item (Join-Path $out 'asio-build') -Recurse -Force
 Remove-Item (Join-Path $app 'appsettings.Development.json') -ErrorAction SilentlyContinue
 
 Compress-Archive -Path (Join-Path $app '*') -DestinationPath (Join-Path $out 'payload.zip') -CompressionLevel Optimal

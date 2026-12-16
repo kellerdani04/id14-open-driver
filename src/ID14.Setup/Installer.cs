@@ -40,6 +40,7 @@ public sealed class Installer
         Step(0.02, L.T("Stopping running components", "Futó részek leállítása"), StopEverything);
         Step(0.10, L.T("Copying program files", "Programfájlok másolása"), ExtractPayload);
         Step(0.55, L.T("Copying the uninstaller", "Eltávolító másolása"), CopySelf);
+        Step(0.57, L.T("Registering the ASIO driver", "Az ASIO-illesztő regisztrálása"), () => Asio(true));
         Step(0.60, L.T("Signing the driver package for this PC", "Illesztőcsomag aláírása ehhez a géphez"), SignDriver);
         Step(0.70, L.T("Installing the driver", "Illesztőprogram telepítése"), AddDriver);
         Step(0.80, L.T("Registering the background service", "Háttérszolgáltatás regisztrálása"), () =>
@@ -85,10 +86,34 @@ public sealed class Installer
             if (!dest.StartsWith(Path.GetFullPath(Dir), StringComparison.OrdinalIgnoreCase)) continue;
             if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            e.ExtractToFile(dest, true);
+            try { e.ExtractToFile(dest, true); }
+            catch (IOException) when (File.Exists(dest))
+            {
+                // in use, e.g. the ASIO driver loaded by a running DAW: a loaded file can still be renamed
+                string old = dest + ".old-" + DateTime.Now.Ticks;
+                File.Move(dest, old);
+                Shell.DeleteAtReboot(old);
+                Say($"{e.FullName} was in use; the old copy is removed at the next restart");
+                e.ExtractToFile(dest, true);
+            }
             if (++n % 25 == 0) Progress?.Invoke(0.10 + 0.45 * n / total, L.T($"Copying program files ({n}/{total})", $"Programfájlok másolása ({n}/{total})"));
         }
         Say($"{n} files in {Dir}");
+    }
+
+    /// <summary>The 64-bit and 32-bit ASIO DLLs, each registered by the matching regsvr32.</summary>
+    void Asio(bool register)
+    {
+        foreach (var (dll, sysDir) in new[] { ("iD14Asio64.dll", Environment.SystemDirectory),
+                                              ("iD14Asio32.dll", Environment.GetFolderPath(Environment.SpecialFolder.SystemX86)) })
+        {
+            string path = Path.Combine(Dir, "asio", dll);
+            if (!File.Exists(path)) { Say($"  {dll} not found"); continue; }
+            var (code, output) = Shell.Run(Path.Combine(sysDir, "regsvr32.exe"), $"/s {(register ? "" : "/u ")}\"{path}\"");
+            Say($"  regsvr32 {(register ? "" : "/u ")}{dll}: exit {code} {output}".TrimEnd());
+            // not fatal: the driver, service and mixer must still be installed (and started again)
+            if (code != 0 && register) Say($"WARNING: registering {dll} failed (regsvr32 exit {code}); ASIO programs will not see the iD14");
+        }
     }
 
     void CopySelf()
@@ -201,6 +226,7 @@ public sealed class Installer
             KillAll(ServiceExe);
         });
         Step(0.20, L.T("Removing the service", "A szolgáltatás eltávolítása"), () => Services.Delete(ServiceName));
+        Step(0.30, L.T("Removing the ASIO driver", "Az ASIO-illesztő eltávolítása"), () => Asio(false));
         Step(0.35, L.T("Removing the driver", "Az illesztőprogram eltávolítása"), () =>
         {
             foreach (var oem in OurDriverPackages().ToList())
@@ -231,6 +257,19 @@ public sealed class Installer
         });
         Step(0.90, L.T("Deleting program files", "Programfájlok törlése"), () =>
         {
+            // the ASIO DLL may be loaded by a running DAW: then it goes at the next restart
+            string asioDir = Path.Combine(Dir, "asio");
+            if (Directory.Exists(asioDir))
+            {
+                foreach (var f in Directory.GetFiles(asioDir))
+                    try { File.Delete(f); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        Shell.DeleteAtReboot(f);
+                        Say($"{Path.GetFileName(f)} is in use by an ASIO program; it is removed at the next restart");
+                    }
+                try { Directory.Delete(asioDir); } catch (IOException) { Shell.DeleteAtReboot(asioDir); }
+            }
             // this program runs from the folder: delete it once we have exited
             string dir = Dir;
             Process.Start(new ProcessStartInfo(Shell.System32("cmd.exe"),

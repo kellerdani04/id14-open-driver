@@ -23,6 +23,11 @@ static class Shell
 
     public static string System32(string exe) => Path.Combine(Environment.SystemDirectory, exe);
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern bool MoveFileExW(string from, string? to, int flags);
+    /// <summary>Deletes a file at the next restart (for files that are in use now).</summary>
+    public static void DeleteAtReboot(string path) => MoveFileExW(path, null, 4 /*MOVEFILE_DELAY_UNTIL_REBOOT*/);
+
     /// <summary>Starts a program as the signed-in user (not elevated), through Explorer.</summary>
     public static void OpenAsUser(string target)
     {

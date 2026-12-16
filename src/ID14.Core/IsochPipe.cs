@@ -121,6 +121,9 @@ public sealed unsafe class IsochPipe : IDisposable
         return slot;
     }
 
+    /// <summary>The next ASAP submit starts a new stream instead of continuing the broken one.</summary>
+    public void RestartStream() => _started = false;
+
     public void Abort()
     {
         Native.WinUsb_AbortPipe(_if, _pipe);

@@ -19,3 +19,7 @@ driver/capture-plugin.ps1
 # local screenshots and test output
 /panel*.png
 /service-test.log
+
+# native build output
+tools/AsioTest/bin/
+*.obj

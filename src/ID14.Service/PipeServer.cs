@@ -73,6 +73,14 @@ public sealed class PipeServer(StateHub hub, ILogger<PipeServer> log) : Backgrou
                         if (msg.State.Inputs.Count == Protocol.MixerInputs) hub.Replace(msg.State, pipe);
                         break;
                     case "reset": hub.Replace(new MixerState()); break;
+                    case "raw" when msg.Raw is { } q:
+                    {
+                        string result;
+                        try { result = await hub.Raw(q); } catch (Exception e) { result = "error: " + e.Message; }
+                        log.LogInformation("raw {op} {e:X2}/{s:X2}/{c} {d} -> {r}", q.Set ? "set" : "get", q.Entity, q.Selector, q.Channel, q.Data, result);
+                        await Send(new PipeMessage { Op = "raw", Status = result });
+                        break;
+                    }
                 }
             }
         }

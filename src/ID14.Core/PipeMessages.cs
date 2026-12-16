@@ -21,6 +21,8 @@ public sealed class PipeMessage
     /// <summary>Features the connected card supports (see <see cref="Cap"/>).</summary>
     public string[]? Caps { get; set; }
     public DeviceInfo? Info { get; set; }
+    /// <summary>Developer register access ({"op":"raw"}); the reply comes back in <see cref="Status"/>.</summary>
+    public RawRequest? Raw { get; set; }
 
     static readonly JsonSerializerOptions Opt = new()
     {
@@ -33,6 +35,18 @@ public sealed class PipeMessage
     {
         try { return JsonSerializer.Deserialize<PipeMessage>(line, Opt); } catch { return null; }
     }
+}
+
+public sealed class RawRequest
+{
+    public bool Set { get; set; }
+    public int Entity { get; set; }
+    public int Selector { get; set; }
+    public int Channel { get; set; }
+    /// <summary>Hex bytes to write.</summary>
+    public string? Data { get; set; }
+    public int Len { get; set; } = 2;
+    public int Request { get; set; } = 1;
 }
 
 public sealed class DeviceInfo

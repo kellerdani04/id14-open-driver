@@ -203,6 +203,12 @@ public static unsafe class Native
     [DllImport("winusb.dll", SetLastError = true)]
     public static extern bool WinUsb_SetCurrentAlternateSetting(IntPtr h, byte alt);
     [DllImport("winusb.dll", SetLastError = true)]
+    public static extern bool WinUsb_GetCurrentAlternateSetting(IntPtr h, out byte alt);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WINUSB_PIPE_INFORMATION { public int PipeType; public byte PipeId; public ushort MaximumPacketSize; public byte Interval; }
+    [DllImport("winusb.dll", SetLastError = true)]
+    public static extern bool WinUsb_QueryPipe(IntPtr h, byte alt, byte index, out WINUSB_PIPE_INFORMATION info);
+    [DllImport("winusb.dll", SetLastError = true)]
     public static extern bool WinUsb_RegisterIsochBuffer(IntPtr h, byte pipe, IntPtr buf, uint len, out IntPtr bufHandle);
     [DllImport("winusb.dll", SetLastError = true)]
     public static extern bool WinUsb_UnregisterIsochBuffer(IntPtr bufHandle);
@@ -226,6 +232,19 @@ public static unsafe class Native
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr CreateEventW(IntPtr sa, bool manual, bool initial, string? name);
     [DllImport("kernel32.dll")] public static extern bool ResetEvent(IntPtr h);
+    [DllImport("kernel32.dll")] public static extern bool SetEvent(IntPtr h);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public int bInheritHandle; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateEventW")]
+    public static extern IntPtr CreateEventW(ref SECURITY_ATTRIBUTES sa, bool manual, bool initial, string name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr CreateFileMappingW(IntPtr file, ref SECURITY_ATTRIBUTES sa, uint protect, uint sizeHigh, uint sizeLow, string name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr MapViewOfFile(IntPtr map, uint access, uint offHigh, uint offLow, nuint bytes);
+    [DllImport("kernel32.dll")] public static extern bool UnmapViewOfFile(IntPtr view);
+    [DllImport("kernel32.dll")] public static extern IntPtr LocalFree(IntPtr h);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, uint revision, out IntPtr sd, IntPtr size);
     [DllImport("kernel32.dll")] public static extern uint WaitForSingleObject(IntPtr h, uint ms);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
     [DllImport("avrt.dll", CharSet = CharSet.Unicode)] public static extern IntPtr AvSetMmThreadCharacteristicsW(string task, ref uint index);

@@ -10,6 +10,33 @@ using ID14.Core;
 //   probe meters
 static int H(string s) => s.StartsWith("0x") ? int.Parse(s[2..], NumberStyles.HexNumber) : int.Parse(s);
 
+//   probe svc get <entity> <selector> <channel> <len> [req]   through the running service
+//   probe svc set <entity> <selector> <channel> <hexbytes>
+if (args.Length > 0 && args[0] == "svc")
+{
+    using var pc = new System.IO.Pipes.NamedPipeClientStream(".", PipeMessage.PipeName, System.IO.Pipes.PipeDirection.InOut);
+    pc.Connect(3000);
+    var rd = new StreamReader(pc); var wr = new StreamWriter(pc) { AutoFlush = true, NewLine = "\n" };
+    bool set = args[1] == "set";
+    var q = new RawRequest { Set = set, Entity = H(args[2]), Selector = H(args[3]), Channel = H(args[4]) };
+    if (set) q.Data = args[5]; else { q.Len = H(args[5]); if (args.Length > 6) q.Request = H(args[6]); }
+    // the service's pipe has no buffer: read (its greeting) while writing, or both sides block
+    var readTask = Task.Run(() =>
+    {
+        while (rd.ReadLine() is string line)
+        {
+            var m = PipeMessage.Parse(line);
+            if (m is { Op: "raw" }) return m.Status;
+            if (Environment.GetEnvironmentVariable("PROBE_VERBOSE") != null) Console.Error.WriteLine("<< " + (m?.Op ?? "?") + " " + line.Length);
+        }
+        return null;
+    });
+    wr.WriteLine(new PipeMessage { Op = "raw", Raw = q }.Serialize());
+    if (!readTask.Wait(8000)) { Console.WriteLine("TIMEOUT"); return 1; }
+    Console.WriteLine(readTask.Result ?? "CLOSED");
+    return 0;
+}
+
 var paths = WinUsbDevice.Enumerate();
 if (args.Length > 0 && args[0] == "list") { foreach (var p in paths) Console.WriteLine(p); Console.WriteLine($"{paths.Count} device(s)"); return 0; }
 if (paths.Count == 0) { Console.Error.WriteLine("no iD14 control interface found"); return 1; }

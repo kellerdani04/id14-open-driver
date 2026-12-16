@@ -31,6 +31,8 @@ public sealed class UsbPlayback : IDisposable
     IntPtr _play;
 
     public int Rate => _rate;
+    /// <summary>Frames between handing samples to the stream and the card playing them (the transfers in flight).</summary>
+    public static int LatencyFrames(int rate) => Slots * rate / 1000;
     /// <summary>Sample rate the card actually consumes, from its feedback endpoint.</summary>
     public double MeasuredRate { get; private set; }
     public long Errors { get; private set; }
@@ -52,8 +54,7 @@ public sealed class UsbPlayback : IDisposable
         try
         {
             play = _play = _dev.Associated(PlayIfIndex);
-            if (!Native.WinUsb_SetCurrentAlternateSetting(play, 1))
-                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(), "select playback alt setting");
+            UsbStreams.Ensure(_dev, PlayIfIndex, 1);
             _pipe = new IsochPipe(play, PlayEp, PlayMps, 1, Slots);
             _fb = new IsochPipe(play, FbEp, 4, 4, 4, packetsPerMs: 1);
             for (int i = 0; i < _fb.Slots; i++) _fb.Submit(i);
@@ -144,7 +145,6 @@ public sealed class UsbPlayback : IDisposable
         {
             try { _pipe?.Dispose(); } catch { }
             try { _fb?.Dispose(); } catch { }
-            if (play != IntPtr.Zero) Native.WinUsb_SetCurrentAlternateSetting(play, 0);
             if (mmcss != IntPtr.Zero) Native.AvRevertMmThreadCharacteristics(mmcss);
         }
     }

@@ -83,6 +83,36 @@ public sealed class DeviceController : IDisposable
     /// <summary>Call after the mixer state changed; the USB thread writes the difference.</summary>
     public void StateChanged() { _dirty = true; _wake.Set(); }
 
+    readonly System.Collections.Concurrent.ConcurrentQueue<(Func<ID14Device, string> op, TaskCompletionSource<string> done)> _raw = new();
+
+    /// <summary>
+    /// Developer access: runs one request on the USB thread (never concurrently with the mixer's own
+    /// traffic). The result is the reply in hex, "ok" for a write, or "STALL" / an error.
+    /// </summary>
+    public Task<string> Raw(bool set, byte entity, byte selector, byte channel, byte[]? data, int len, byte request)
+    {
+        var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _raw.Enqueue((d =>
+        {
+            if (set) { d.Set(entity, selector, channel, data ?? Array.Empty<byte>()); return "ok"; }
+            var b = d.Get(entity, selector, channel, len, request);
+            return b == null ? "STALL" : Convert.ToHexString(b);
+        }, tcs));
+        _wake.Set();
+        return tcs.Task;
+    }
+
+    void RunRaw()
+    {
+        while (_raw.TryDequeue(out var r))
+        {
+            if (_dev == null) { r.done.TrySetResult("not connected"); continue; }
+            try { r.done.TrySetResult(r.op(_dev)); }
+            catch (UsbTransferException e) when (!e.DeviceGone) { r.done.TrySetResult(e.Win32Error == 31 ? "STALL" : "error " + e.Win32Error); }
+            catch (Exception e) { r.done.TrySetResult("error: " + e.Message); throw; }
+        }
+    }
+
     void Run()
     {
         var lastPoll = DateTime.MinValue;
@@ -103,6 +133,7 @@ public sealed class DeviceController : IDisposable
                     Poll();
                 }
                 if (!quiet && _dev != null) SyncStream();
+                if (!quiet) RunRaw();
                 _consecutiveErrors = 0;
             }
             catch (UsbTransferException e) when (e.DeviceGone) { Disconnect("device removed: " + e.Message); }

@@ -26,6 +26,9 @@ drivers entirely:
  └──────────────────────────────┬──────────────────────────────────────────────┘
                                 │ WinUSB (Microsoft's signed winusb.sys)
                           Audient iD14 MkI  ◄── named pipe ──  iD14 mixer panel
+
+ iD14 inputs ──► USB isochronous IN ──► ID14.Service ──► "Hi-Fi Cable Input" ──► recording apps
+ DAW (ASIO) ◄──► iD14Asio64/32.dll ◄── shared memory, card clock ──► ID14.Service
 ```
 
 * `driver/id14.inf` binds Microsoft's own **WinUSB** to the card's audio function
@@ -33,22 +36,30 @@ drivers entirely:
 * **ID14.Service** talks USB Audio Class 2 to the card from user mode: the 14×4 mixer, monitor
   section, sample rate and clock, metering, and continuous playback with the card's asynchronous
   feedback.
+* **ASIO driver** (`src/ID14.Asio`, native C++, 64- and 32-bit): "iD14 Open Driver" in any ASIO
+  host. 10 inputs (Mic 1–2, Optical 1–8), 4 outputs (DAW 1–4, mixed with Windows sound), buffers
+  32–2048, 44.1–96 kHz. It runs on the card's own clock through the service, so no resampling.
+  Written from public descriptions of the ASIO interface; no Steinberg SDK code is included.
+* **Recording into Windows:** the card's inputs are played into a VB-Audio virtual cable
+  (Hi-Fi Cable, or CABLE-A…D), whose output apps then record from.
 * **iD14 mixer** (the panel) is modelled on Audient's original iD app (manual v1.1): channel
   strips with cue sends, link, solo/cut, phase, tape labels, the monitor section, system settings,
   presets and keyboard shortcuts. It lives in the notification area.
 
-## Status (0.1.1)
+## Status (0.2.0)
 
 Tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
 
 | Works | Not yet |
 | --- | --- |
-| Driver binding, card stays connected | Recording (card inputs into Windows) |
-| Mixer: 4 DAW + 2 mic/line + 8 optical inputs into main and cue mixes | ASIO driver |
+| Driver binding, card stays connected | Mic 2 is silent on the recording path (fine in the mixer) |
+| Mixer: 4 DAW + 2 mic/line + 8 optical inputs into main and cue mixes | Cue master / headphone routing (unverified) |
+| ASIO: 10 in / 4 out, tested with the included test host | Testing in real DAWs |
+| Recording into Windows via a VB-Audio cable | |
 | Monitor: speaker level (follows the front knob), cut, dim, mono, mono + polarity, talkback | Headphone level, iD-button modes |
 | Sample rate 44.1 / 48 / 88.2 / 96 kHz, clock source, phase per input | Output routing (code exists, unverified) |
 | Meters | +10 dB boost (firmware 1.11 does not expose it) |
-| Windows sound → iD14 (via VB-CABLE), clock drift corrected | Other models (MkII, iD4, iD24) |
+| Windows sound → iD14 (via VB-CABLE), Windows volume and mute | Other models (MkII, iD4, iD24) |
 
 The uninstaller's driver removal has not been exercised end to end yet.
 
@@ -60,7 +71,10 @@ The uninstaller's driver removal has not been exercised end to end yet.
 2. For Windows sound, install the free [VB-Audio Virtual Cable](https://vb-audio.com/Cable/)
    (not bundled; it has its own license), then pick **CABLE Input (VB-Audio Virtual Cable)** as the
    output device in Windows Sound settings.
-3. Unplug and replug the iD14 once.
+3. Optional, for recording in non-ASIO apps: install
+   [VB-Audio Hi-Fi Cable](https://vb-audio.com/Cable/) and record from **Hi-Fi Cable Output**.
+   ASIO programs need nothing extra: pick **iD14 Open Driver**.
+4. Unplug and replug the iD14 once.
 
 The driver catalog is signed **on your PC during setup** with a fresh certificate whose private
 key is deleted immediately, so no shared certificate is ever trusted on your machine. Setup logs
@@ -76,7 +90,8 @@ kept.
 
 ## Build
 
-Requirements: Windows 10/11 x64, .NET 10 SDK.
+Requirements: Windows 10/11 x64, .NET 10 SDK, Visual Studio (C++ desktop workload) for the ASIO
+DLLs.
 
 ```powershell
 dotnet build src\ID14.slnx          # everything
@@ -84,7 +99,8 @@ dotnet build src\ID14.slnx          # everything
 ```
 
 Projects: `ID14.Core` (USB, protocol, mixer model, streaming), `ID14.Service`, `ID14.Panel`,
-`ID14.Setup` (wizard and uninstaller), `ID14.Probe` (developer tool), `tools/ToneTest`.
+`ID14.Setup` (wizard and uninstaller), `ID14.Asio` (ASIO driver), `ID14.Probe` (developer tool),
+`tools/ToneTest`, `tools/AsioTest` (loads the ASIO driver like a DAW and checks the stream).
 
 ## Notes for developers
 
@@ -95,12 +111,17 @@ Projects: `ID14.Core` (USB, protocol, mixer model, streaming), `ID14.Service`, `
   router uses the opposite order. See `Protocol.HwMixerInput`.
 * Playback: interface 1 alt 1, isochronous OUT 0x01 (24-bit in 4-byte slots, 4 channels),
   feedback IN 0x81 (16.16 frames per microframe); one 1 ms transfer per frame, 16 in flight.
+* Capture: interface 2 alt 1, isochronous IN 0x82 (10 channels, 24-bit in 4-byte slots).
+  WinUSB refuses to change an alternate setting while any isochronous transfer of the function is
+  in flight (ERROR_BUSY), so both are selected before either stream starts.
 
 ## Credits
 
 Protocol knowledge was cross-checked against two MIT-licensed projects for other Audient models:
 [BiD](https://github.com/baakhoff/BiD) and [monix](https://github.com/sKuhLight/monix).
-The feature set follows Audient's public iD14 and iD software manuals.
+The feature set follows Audient's public iD14 and iD software manuals. Virtual audio devices by
+[VB-Audio](https://vb-audio.com/) (donationware, installed separately). ASIO is a trademark of
+Steinberg Media Technologies GmbH.
 
 ## License
 
@@ -121,7 +142,9 @@ programot, és állítsd be kimenetnek a **CABLE Input (VB-Audio Virtual Cable)*
 ki és dugd vissza a kártyát.
 
 **Ami működik:** a kártya stabilan csatlakozik, a teljes keverő, a monitor szekció, mintavételi
-frekvencia, órajel, szintmérők, és a Windows hangja szól a kártyán. **Ami még nincs:** felvétel
-(a kártya bemenetei a Windowsba), ASIO, fejhallgató-hangerő, iD gomb módok.
+frekvencia, órajel, szintmérők, a Windows hangja és hangereje, **ASIO** (a DAW-ban válaszd az
+„iD14 Open Driver” eszközt: 10 bemenet, 4 kimenet), és felvétel a Windowsba a VB-Audio Hi-Fi Cable
+eszközön keresztül. **Ami még nincs:** a Mic 2 felvételi csatornája néma, fejhallgató/CUE Master,
+iD gomb módok.
 
 **Eltávolítás:** Beállítások → Alkalmazások → *iD14 Open Driver*. Előtte húzd ki a kártyát.
