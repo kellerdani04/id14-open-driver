@@ -137,6 +137,8 @@ public sealed class UsbCapture : IDisposable
                     var pk = string.Join(" ", _peak.Select(v => (20 * Math.Log10(Math.Max(v, 1e-9))).ToString("F0")));
                     Array.Clear(_peak);
                     _log($"capture: {hz:F0} Hz, bad packets {badPackets}, transfer errors {Errors}, peak dBFS per input (mic 1-2, opt 1-8): {pk}");
+                    // after sleep the input can keep trickling at a fraction of the rate: start over
+                    if (hz < _rate * 0.5) throw new TimeoutException($"capture delivers only {hz:F0} Hz");
                 }
             }
         }

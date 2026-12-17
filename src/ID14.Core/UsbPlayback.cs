@@ -88,10 +88,17 @@ public sealed class UsbPlayback : IDisposable
             int consecutiveErrors = 0;
             long fbPackets = 0, fbRejected = 0;
             var lastStats = DateTime.UtcNow;
+            long lastFbTick = Environment.TickCount64, lastLoop = lastFbTick;
             while (!_stop)
             {
                 int slot = _pipe.TryWaitOldest(500, out _, out int err);
                 if (_stop) break;
+                // after sleep / modern standby the card stops sending feedback and the stream turns
+                // choppy without failing outright: restart the streams instead of limping on
+                long tick = Environment.TickCount64;
+                if (tick - lastLoop > 3000) throw new TimeoutException($"playback stalled for {(tick - lastLoop) / 1000} s (system sleep?)");
+                lastLoop = tick;
+                if (tick - lastFbTick > 2000) throw new TimeoutException("the card stopped sending clock feedback");
                 if (slot < 0) throw new TimeoutException("playback transfers stopped completing");
                 if (err != 0)
                 {
@@ -116,6 +123,7 @@ public sealed class UsbPlayback : IDisposable
                         {
                             if (p.Status != 0 || p.Length < 3) continue;
                             fbPackets++;
+                            lastFbTick = Environment.TickCount64;
                             uint raw = BinaryPrimitives.ReadUInt32LittleEndian(_fb.SlotBuffer(fs).Slice((int)p.Offset));
                             if (p.Length == 3) raw &= 0xFFFFFF;
                             double fpms = raw / 65536.0 * 8;
@@ -126,7 +134,8 @@ public sealed class UsbPlayback : IDisposable
                             }
                             else if (fbRejected++ < 3) _log($"feedback value {raw:X8} ({fpms * 1000:F0} Hz) ignored");
                         }
-                    try { _fb.Submit(fs); } catch (UsbTransferException) { }
+                    if (fbErr != 0) _fb.RestartStream();
+                    try { _fb.Submit(fs); } catch (UsbTransferException) { }   // all slots lost -> watchdog above
                 }
                 if ((DateTime.UtcNow - lastStats).TotalSeconds >= 10)
                 {

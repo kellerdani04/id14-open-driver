@@ -46,7 +46,7 @@ drivers entirely:
   strips with cue sends, link, solo/cut, phase, tape labels, the monitor section, system settings,
   presets and keyboard shortcuts. It lives in the notification area.
 
-## Status (0.2.0)
+## Status (0.2.1)
 
 Tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
 
@@ -74,6 +74,8 @@ The uninstaller's driver removal has not been exercised end to end yet.
 3. Optional, for recording in non-ASIO apps: install
    [VB-Audio Hi-Fi Cable](https://vb-audio.com/Cable/) and record from **Hi-Fi Cable Output**.
    ASIO programs need nothing extra: pick **iD14 Open Driver**.
+   Keep **CABLE Input** as the Windows output: the Hi-Fi Cable carries the iD14's inputs, and
+   choosing it as the output makes music play at the wrong pitch and stutter.
 4. Unplug and replug the iD14 once.
 
 The driver catalog is signed **on your PC during setup** with a fresh certificate whose private
@@ -139,7 +141,8 @@ megbízhatóan. Nem hivatalos, az Audienthez nincs köze.
 [Releases](https://github.com/kellerdani04/id14-open-driver/releases) oldalról, és futtasd. A
 Windows hangjához telepítsd az ingyenes [VB-Audio Virtual Cable](https://vb-audio.com/Cable/)
 programot, és állítsd be kimenetnek a **CABLE Input (VB-Audio Virtual Cable)** eszközt. Utána húzd
-ki és dugd vissza a kártyát.
+ki és dugd vissza a kártyát. A Windows kimenete mindig a **CABLE Input** legyen, ne a Hi-Fi Cable
+(azon a kártya bemenetei mennek; kimenetnek választva elhangolódik és szaggat a zene).
 
 **Ami működik:** a kártya stabilan csatlakozik, a teljes keverő, a monitor szekció, mintavételi
 frekvencia, órajel, szintmérők, a Windows hangja és hangereje, **ASIO** (a DAW-ban válaszd az

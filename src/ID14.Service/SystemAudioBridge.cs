@@ -114,7 +114,7 @@ public sealed class SystemAudioBridge : IDisposable
             {
                 using var en = new MMDeviceEnumerator();
                 var dev = en.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active)
-                            .FirstOrDefault(d => d.FriendlyName.Contains(CableCapture, StringComparison.OrdinalIgnoreCase))
+                            .FirstOrDefault(d => d.FriendlyName.StartsWith(CableCapture, StringComparison.OrdinalIgnoreCase))   // not "Hi-Fi Cable Output"
                           ?? throw new InvalidOperationException("the virtual audio cable (\"CABLE Output\") is not installed or disabled");
                 using var cap = new WasapiCapture(dev, true, 10);
                 var fmt = cap.WaveFormat;
