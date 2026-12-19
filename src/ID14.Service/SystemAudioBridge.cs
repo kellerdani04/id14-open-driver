@@ -53,7 +53,7 @@ public sealed class SystemAudioBridge : IDisposable
     public void Detach() { lock (_lock) { _outRate = 0; _rs = null; } }
 
     static AsyncResampler New(WaveFormat f, int outRate) =>
-        new(UsbPlayback.Channels, f.SampleRate, outRate, targetMs: 30);
+        new(UsbPlayback.Channels, f.SampleRate, outRate, targetMs: 60);   // rides out the Windows audio engine being late on a busy PC
 
     /// <summary>Playback-thread callback: the next frames for the card.</summary>
     public void Fill(Span<float> dst, int frames)
@@ -116,7 +116,7 @@ public sealed class SystemAudioBridge : IDisposable
                 var dev = en.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active)
                             .FirstOrDefault(d => d.FriendlyName.StartsWith(CableCapture, StringComparison.OrdinalIgnoreCase))   // not "Hi-Fi Cable Output"
                           ?? throw new InvalidOperationException("the virtual audio cable (\"CABLE Output\") is not installed or disabled");
-                using var cap = new WasapiCapture(dev, true, 10);
+                using var cap = new WasapiCapture(dev, true, 100);   // room for a late callback; data still arrives every period
                 var fmt = cap.WaveFormat;
                 var stopped = new ManualResetEventSlim(false);
                 Exception? why = null;
@@ -158,6 +158,7 @@ public sealed class SystemAudioBridge : IDisposable
 
     void OnData(WaveFormat fmt, byte[] buf, int bytes)
     {
+        AudioThread.EnsureCurrent(m => _log.LogInformation("{msg}", m), "system audio");
         var rs = _rs;
         if (rs == null || bytes <= 0) return;
         int ch = fmt.Channels;

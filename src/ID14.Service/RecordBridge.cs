@@ -89,6 +89,7 @@ public sealed class RecordBridge : IDisposable
         public int Read(float[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
         public int Read(Span<float> span)
         {
+            AudioThread.EnsureCurrent(m => owner._log.LogInformation("{msg}", m), "record bridge");
             int count = span.Length;
             var rs = owner._rs;
             span.Clear();

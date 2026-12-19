@@ -10,8 +10,18 @@ public sealed class FileLoggerProvider : ILoggerProvider
     readonly object _lock = new();
     readonly string _path;
     StreamWriter? _w;
+    // written by its own thread: audio threads log too and must never wait for the disk
+    readonly System.Collections.Concurrent.BlockingCollection<string> _queue = new(10000);
+    readonly Thread _writer;
 
-    public FileLoggerProvider(string path) { _path = path; }
+    public FileLoggerProvider(string path)
+    {
+        _path = path;
+        _writer = new Thread(() => { foreach (var line in _queue.GetConsumingEnumerable()) Write(line); }) { IsBackground = true, Name = "log" };
+        _writer.Start();
+    }
+
+    void Enqueue(string line) { try { _queue.TryAdd(line); } catch (InvalidOperationException) { /* shutting down */ } }
 
     public ILogger CreateLogger(string category) => new Logger(this, category.Split('.').Last());
 
@@ -35,7 +45,12 @@ public sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    public void Dispose() { lock (_lock) { _w?.Dispose(); _w = null; } }
+    public void Dispose()
+    {
+        _queue.CompleteAdding();
+        _writer.Join(2000);
+        lock (_lock) { _w?.Dispose(); _w = null; }
+    }
 
     sealed class Logger(FileLoggerProvider owner, string category) : ILogger
     {
@@ -45,7 +60,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
         {
             if (!IsEnabled(level)) return;
             string lv = level switch { LogLevel.Warning => "WARN ", LogLevel.Error => "ERROR", LogLevel.Critical => "FATAL", _ => "info " };
-            owner.Write($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {lv} {category}: {fmt(state, e)}{(e != null ? " | " + e : "")}");
+            owner.Enqueue($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {lv} {category}: {fmt(state, e)}{(e != null ? " | " + e : "")}");
         }
     }
 }

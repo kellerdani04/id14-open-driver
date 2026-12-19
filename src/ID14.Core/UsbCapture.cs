@@ -70,8 +70,7 @@ public sealed class UsbCapture : IDisposable
     bool RunOnce(bool first)
     {
         bool ran = false;
-        uint task = 0;
-        IntPtr mmcss = Native.AvSetMmThreadCharacteristicsW("Pro Audio", ref task);
+        IntPtr mmcss = AudioThread.Enter(first ? _log : null, "capture");
         IntPtr cap = IntPtr.Zero;
         IsochPipe? pipe = null;
         try

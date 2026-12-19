@@ -1,4 +1,10 @@
+using System.Diagnostics;
+using System.Runtime;
 using ID14.Service;
+
+// audio first: stay ahead of programs that keep the processor busy, and avoid long garbage collections
+try { using var me = Process.GetCurrentProcess(); me.PriorityClass = ProcessPriorityClass.High; } catch { }
+GCSettings.LatencyMode = GCLatencyMode.SustainedLowLatency;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = "ID14OpenDriver");

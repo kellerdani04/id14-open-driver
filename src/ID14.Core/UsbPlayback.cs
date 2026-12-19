@@ -36,6 +36,8 @@ public sealed class UsbPlayback : IDisposable
     /// <summary>Sample rate the card actually consumes, from its feedback endpoint.</summary>
     public double MeasuredRate { get; private set; }
     public long Errors { get; private set; }
+    /// <summary>Times this thread came back too late to keep the card's queue filled.</summary>
+    public long Late { get; private set; }
     public bool Running => _thread.IsAlive && !_stop;
     public event Action<Exception>? Failed;
 
@@ -48,8 +50,7 @@ public sealed class UsbPlayback : IDisposable
 
     void Run()
     {
-        uint task = 0;
-        IntPtr mmcss = Native.AvSetMmThreadCharacteristicsW("Pro Audio", ref task);
+        IntPtr mmcss = AudioThread.Enter(_log, "playback");
         IntPtr play = IntPtr.Zero;
         try
         {
@@ -96,6 +97,7 @@ public sealed class UsbPlayback : IDisposable
                 // after sleep / modern standby the card stops sending feedback and the stream turns
                 // choppy without failing outright: restart the streams instead of limping on
                 long tick = Environment.TickCount64;
+                long gap = tick - lastLoop;
                 if (tick - lastLoop > 3000) throw new TimeoutException($"playback stalled for {(tick - lastLoop) / 1000} s (system sleep?)");
                 lastLoop = tick;
                 if (tick - lastFbTick > 2000) throw new TimeoutException("the card stopped sending clock feedback");
@@ -111,6 +113,13 @@ public sealed class UsbPlayback : IDisposable
                     if ((int)(frame - now) < 2) frame = now + 3;
                 }
                 else consecutiveErrors = 0;
+                // this thread was held up for most of the queue: the next frame may already have passed.
+                // Catch up before filling, or a whole queue of audio is sent to the past and lost.
+                if (gap >= Slots / 2)
+                {
+                    uint now = _pipe.CurrentFrame();
+                    if ((int)(frame - now) < 2) { frame = now + 3; Late++; }
+                }
                 int bytes = Fill(slot);
                 _pipe.SubmitAtFrame(slot, bytes, ref frame);
 
@@ -140,7 +149,7 @@ public sealed class UsbPlayback : IDisposable
                 if ((DateTime.UtcNow - lastStats).TotalSeconds >= 10)
                 {
                     lastStats = DateTime.UtcNow;
-                    _log($"playback: card clock {MeasuredRate:F1} Hz, feedback packets {fbPackets}, transfer errors {Errors}");
+                    _log($"playback: card clock {MeasuredRate:F1} Hz, feedback packets {fbPackets}, transfer errors {Errors}, late {Late}");
                 }
             }
         }
