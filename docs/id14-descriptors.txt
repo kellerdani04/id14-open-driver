@@ -1,0 +1,81 @@
+﻿port 6  speed 2 (1=full 2=high)
+DEVICE 12 01 00 02 ef 02 01 40 08 27 02 00 11 01 01 03 00 02
+CONFIG total=532
+0000 type=02 sub=14 : 09 02 14 02 05 01 00 80 fa
+0009 type=0b sub=00 : 08 0b 00 03 01 00 20 00
+0011 type=04 sub=00 : 09 04 00 00 00 01 01 20 03
+001a type=24 sub=01 : 09 24 01 00 02 08 25 01 00
+0023 type=24 sub=0a : 08 24 0a 29 03 07 00 0e
+002b type=24 sub=0a : 08 24 0a 2a 00 07 00 0f
+0033 type=24 sub=0a : 08 24 0a 2b 00 07 00 10
+003b type=24 sub=0b : 0a 24 0b 28 03 29 2a 2b 03 0d
+0045 type=24 sub=02 : 11 24 02 02 01 01 00 28 04 00 00 00 00 12 00 00 06
+0056 type=24 sub=06 : 1a 24 06 0a 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+0070 type=24 sub=03 : 0c 24 03 14 01 03 00 0a 28 00 00 00
+007c type=24 sub=02 : 11 24 02 01 01 02 00 28 0a 00 00 00 00 16 00 00 00
+008d type=24 sub=09 : 14 24 09 33 00 00 05 02 01 0c 36 37 04 00 00 00 00 00 00 00
+00a1 type=24 sub=06 : 32 24 06 0b 01 00 00 00 00 00 00 30 03 00 00 30 03 00 00 30 03 00 00 30 03 00 00 30 03 00 00 30 03 00 00 30 03 00 00 30 03 00 00 30 03 00 00 30 03 00
+00d3 type=24 sub=03 : 0c 24 03 16 01 01 00 0b 28 00 00 07
+00df type=24 sub=09 : 11 24 09 32 00 00 02 02 01 0e 00 00 00 00 00 00 00
+00f0 type=24 sub=04 : 15 24 04 3c 01 32 04 00 00 00 00 00 ff ff ff ff ff ff ff 00 00
+0105 type=24 sub=06 : 1a 24 06 0c 3c 00 00 00 00 0c 00 00 00 0c 00 00 00 0c 00 00 00 0c 00 00 00 00
+011f type=24 sub=09 : 10 24 09 37 02 00 01 0c 02 00 00 00 00 00 00 00
+012f type=24 sub=09 : 10 24 09 36 01 00 01 0c 06 00 00 00 00 00 00 00
+013f type=04 sub=01 : 09 04 01 00 00 01 02 20 04
+0148 type=04 sub=01 : 09 04 01 01 02 01 02 20 04
+0151 type=24 sub=01 : 10 24 01 02 00 01 01 00 00 00 04 00 00 00 00 12
+0161 type=24 sub=02 : 06 24 02 01 04 18
+0167 type=05 sub=01 : 07 05 01 05 d0 00 01
+016e type=25 sub=01 : 08 25 01 00 00 02 08 00
+0176 type=05 sub=81 : 07 05 81 11 04 00 04
+017d type=04 sub=01 : 09 04 01 02 02 01 02 20 04
+0186 type=24 sub=01 : 10 24 01 02 00 01 01 00 00 00 04 00 00 00 00 12
+0196 type=24 sub=02 : 06 24 02 01 02 10
+019c type=05 sub=01 : 07 05 01 05 68 00 01
+01a3 type=25 sub=01 : 08 25 01 00 00 02 08 00
+01ab type=05 sub=81 : 07 05 81 11 04 00 04
+01b2 type=04 sub=02 : 09 04 02 00 00 01 02 20 05
+01bb type=04 sub=02 : 09 04 02 01 01 01 02 20 05
+01c4 type=24 sub=01 : 10 24 01 16 00 01 01 00 00 00 0a 00 00 00 00 16
+01d4 type=24 sub=02 : 06 24 02 01 04 18
+01da type=05 sub=82 : 07 05 82 05 08 02 01
+01e1 type=25 sub=01 : 08 25 01 00 00 02 08 00
+01e9 type=04 sub=03 : 09 04 03 00 00 fe 01 01 11
+01f2 type=21 sub=07 : 09 21 07 fa 00 40 00 10 01
+01fb type=04 sub=04 : 09 04 04 00 01 03 00 00 00
+0204 type=21 sub=10 : 09 21 10 01 00 01 22 34 00
+020d type=05 sub=84 : 07 05 84 03 40 00 08
+STRING 1 'Audient'
+STRING 3 'Audient iD14'
+STRING 4 'Audient iD14 '
+STRING 5 'Audient iD14 '
+STRING 6 'Audient iD14 '
+STRING 7 'Audient iD14 '
+STRING 8 'Audient iD14'
+STRING 9 'Audient iD14 Output'
+STRING 10 'Audient iD14 Input'
+STRING 11 'Audient iD14 Output'
+STRING 12 'Audient iD14 Input'
+STRING 13 'Audient Clock Selector'
+STRING 14 'Audient Internal Clock'
+STRING 15 'Audient S/PDIF Clock'
+STRING 16 'Audient ADAT Clock'
+STRING 17 'Audient DFU'
+STRING 18 'Analogue 1'
+STRING 19 'Analogue 2'
+STRING 20 'Analogue 3'
+STRING 21 'Analogue 4'
+STRING 22 'Analogue 1'
+STRING 23 'Analogue 2'
+STRING 24 'ADAT 1'
+STRING 25 'ADAT 2'
+STRING 26 'ADAT 3'
+STRING 27 'ADAT 4'
+STRING 28 'ADAT 5'
+STRING 29 'ADAT 6'
+STRING 30 'ADAT 7'
+STRING 31 'ADAT 8'
+STRING 32 'Mixer Out 1'
+STRING 33 'Mixer Out 2'
+STRING 34 'Mixer Out 3'
+STRING 35 'Mixer Out 4'

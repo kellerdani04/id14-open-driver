@@ -23,3 +23,8 @@ driver/capture-plugin.ps1
 # native build output
 tools/AsioTest/bin/
 *.obj
+
+# raw USB captures can hold microphone audio: never commit them
+/captures/
+*.pcap
+*.pcapng

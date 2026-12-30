@@ -73,3 +73,14 @@ MI_04 HID (appears as a mouse: the iD button's ScrollControl mode).
    selector, channel, data and meaning. Repeat every action once to confirm it.
 7. Write the result to `docs/protocol.md`. Implementing it comes afterwards, step by step, tested on a
    machine the user agrees to use, without changing the output path that worked in 0.2.2.
+
+## Status on the Windows 10 PC, 2026-12-30
+
+- The PC has `Audient Control Software V2.1.1.exe` (validly signed by Audient), not the v4.0.3 named above.
+  It installs "Audient USB Audio Driver v5.5.3". Whether that version supports the MkI is not known yet.
+- Its first run at 11:59 failed. The card was plugged in, `usbaudio2.sys` hung while starting it (device
+  install timed out after 4 minutes), and the driver setup gave up with exit code 9, "PNP INSTALLATION IS
+  PENDING". Nothing was installed. This is the hang known from the Windows 11 PC.
+- Way out: close setup, unplug the card, restart Windows (updates are waiting for one too), run setup
+  with the card unplugged, then plug it in.
+- `tools/Capture/Decode-Capture.ps1` turns captures into a table; `docs/protocol.md` collects the results.
