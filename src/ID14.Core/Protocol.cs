@@ -3,10 +3,12 @@ namespace ID14.Core;
 /// <summary>
 /// Audient iD14 (MkI, USB 2708:0002) control protocol.
 /// Entity ids come from the device's own AudioControl descriptors:
-///   0x0b  feature unit 11: physical inputs (10 ch), selector 0x0d = phase invert
+///   0x01  input terminal: optical format, selector 0x00 (4 bytes: 0 = ADAT, 1 = S/PDIF)
+///   0x0a  feature unit 10: outputs; channels 3/4 = headphones, selector 0x01 = mute, 0x02 = level
+///   0x0b  feature unit 11: physical inputs (10 ch), selector 0x0d = phase invert, 0x0b = +10 dB boost
 ///   0x0c  feature unit 12: mixer bus masters (4 ch: Main L/R, Cue L/R), selector 0x02 = volume
 ///   0x33  extension unit 51: output router (4 outputs), selector 0x06, 1 byte source code
-///   0x36  extension unit 54: monitor section (volume, dim, mono, polarity, cut, talkback)
+///   0x36  extension unit 54: monitor section (volume, dim, mono, polarity, cut, talkback, cue solo, iD button)
 ///   0x3c  mixer unit 60: 14 inputs x 4 outputs crosspoint matrix, selector 0x01
 ///   0x28  clock selector (pin 1 = internal 0x29, pins 2/3 = optical 0x2a / 0x2b)
 ///   0x29  internal clock source, selector 0x01 = sample rate (4 bytes, Hz)
@@ -16,16 +18,31 @@ namespace ID14.Core;
 /// </summary>
 public static class Protocol
 {
-    public const byte EntInputs = 0x0b, EntBusMaster = 0x0c, EntRouter = 0x33, EntMonitor = 0x36, EntMixer = 0x3c,
+    public const byte EntInputTerminal = 0x01, EntOutputs = 0x0a, EntInputs = 0x0b, EntBusMaster = 0x0c, EntRouter = 0x33, EntMonitor = 0x36, EntMixer = 0x3c,
         EntClockSelector = 0x28, EntClockInternal = 0x29;
     // feature unit selectors (UAC2)
-    public const byte FuVolume = 0x02, FuInputGain = 0x0b, FuPhase = 0x0d;
+    public const byte FuMute = 0x01, FuVolume = 0x02, FuInputGain = 0x0b, FuPhase = 0x0d;
     public const byte SET_CUR = 0x01, GET_RANGE = 0x02, GET_MEM = 0x03;
     public const byte RT_SET = 0x21, RT_GET = 0xA1;
 
     // monitor section selectors (entity 0x36)
     public const byte MonMono = 0x00, MonMonoMode = 0x01, MonPolarity = 0x03, MonCut = 0x04, MonDim = 0x05,
-        MonDimLevel = 0x06, MonTalkback = 0x07, MonTalkbackSource = 0x08, MonVolume = 0x12;
+        MonDimLevel = 0x06, MonTalkback = 0x07, MonTalkbackSource = 0x08, MonIdButton = 0x10, MonVolume = 0x12, MonCueSolo = 0x15;
+
+    /// <summary>Talkback source value for "none"; otherwise it is the router code of the input.</summary>
+    public const byte TalkbackNone = 0xff;
+    /// <summary>Output unit channels of the headphones.</summary>
+    public const byte PhonesL = 3, PhonesR = 4;
+
+    /// <summary>The iD button is told which monitor switch to toggle, by selector number; 0xffff = scroll control.</summary>
+    public static byte[] IdButtonValue(IdButtonMode m) => m switch
+    {
+        IdButtonMode.Mono => new byte[] { MonMono, 0 },
+        IdButtonMode.MonoPolarity => new byte[] { MonPolarity, 0 },
+        IdButtonMode.Dim => new byte[] { MonDim, 0 },
+        IdButtonMode.Talkback => new byte[] { MonTalkback, 0 },
+        _ => new byte[] { 0xff, 0xff },
+    };
 
     public const int MixerInputs = 14, MixerOutputs = 4, PhysicalInputs = 10, RouterOutputs = 4;
 

@@ -219,9 +219,10 @@ public sealed class DeviceController : IDisposable
             caps.Add(Cap.Clock);
             _written[StateCompiler.ClockSelectorKey] = new[] { (byte)pin };
         }
+        // firmware 1.11 stalls this read but takes the writes: the original sends exactly 0 and +10 dB
+        caps.Add(Cap.Boost);
         if (d.GetRange16(Protocol.EntInputs, Protocol.FuInputGain, 1) is { } gain && gain.max > gain.min)
         {
-            caps.Add(Cap.Boost);
             _limits = new DeviceLimits { NoBoostRaw = Math.Max(gain.min, (short)0), BoostRaw = Math.Min(gain.max, (short)(10 * 256)) };
         }
         if (d.GetByte(Protocol.EntMonitor, Protocol.MonTalkbackSource, 0) is int) caps.Add(Cap.TalkbackSource);
@@ -229,7 +230,10 @@ public sealed class DeviceController : IDisposable
         d.GetLevel(Protocol.EntMonitor, Protocol.MonDimLevel, 0, out bool dimOk);
         if (dimOk) caps.Add(Cap.DimLevel);
         if (d.ReadMeters(Protocol.MixerInputs * 2) is { Length: > 0 }) caps.Add(Cap.Meters);
-        if (RouterCodes.Verified) caps.Add(Cap.Routing);
+        d.GetLevel(Protocol.EntOutputs, Protocol.FuVolume, Protocol.PhonesL, out bool phonesOk);
+        if (phonesOk) caps.Add(Cap.Phones);
+        // write-only as far as the original shows; a refusal removes the capability again (see Push)
+        caps.Add(Cap.Routing); caps.Add(Cap.OpticalFormat); caps.Add(Cap.IdButton);
         // phase per physical channel, unless this firmware already refused it
         for (int ch = 1; ch <= Protocol.PhysicalInputs; ch++)
             if (!_unsupported.Contains(new RegKey(Protocol.EntInputs, Protocol.FuPhase, (byte)ch))) caps.Add($"phase{ch}");
@@ -245,6 +249,9 @@ public sealed class DeviceController : IDisposable
     {
         (Protocol.EntInputs, Protocol.FuPhase) => $"phase{k.Channel}",
         (Protocol.EntInputs, Protocol.FuInputGain) => Cap.Boost,
+        (Protocol.EntOutputs, _) => Cap.Phones,
+        (Protocol.EntInputTerminal, _) => Cap.OpticalFormat,
+        (Protocol.EntMonitor, Protocol.MonIdButton) => Cap.IdButton,
         (Protocol.EntMonitor, Protocol.MonDimLevel) => Cap.DimLevel,
         (Protocol.EntMonitor, Protocol.MonMonoMode) => Cap.MonoMode,
         (Protocol.EntMonitor, Protocol.MonTalkbackSource) => Cap.TalkbackSource,
@@ -316,31 +323,23 @@ public sealed class DeviceController : IDisposable
     void Poll()
     {
         var d = _dev!;
-        // the front-panel encoder moves the speaker level
-        var vol = d.GetLevel(Protocol.EntMonitor, Protocol.MonVolume, 0, out bool ok);
-        var key = new RegKey(Protocol.EntMonitor, Protocol.MonVolume, 0);
-        if (ok && _written.TryGetValue(key, out var w))
-        {
-            var raw = Protocol.Le16(Protocol.DbToRaw(vol));
-            if (!raw.AsSpan().SequenceEqual(w))
-            {
-                _written[key] = raw;
-                _updateFromHardware(s => s.Monitor.SpeakerDb = vol ?? MixerState.MinDb);
-            }
-        }
+        // the front-panel encoder moves the speaker or the headphone level
+        FollowLevel(new RegKey(Protocol.EntMonitor, Protocol.MonVolume, 0), null, (s, db) => s.Monitor.SpeakerDb = db);
+        FollowLevel(new RegKey(Protocol.EntOutputs, Protocol.FuVolume, Protocol.PhonesL),
+            new RegKey(Protocol.EntOutputs, Protocol.FuVolume, Protocol.PhonesR), (s, db) => s.Monitor.PhonesDb = db);
 
         // one monitor switch per tick, so the bus stays quiet
-        var toggles = new (byte sel, Action<MixerState, bool> apply)[]
+        var toggles = new (RegKey key, Action<MixerState, bool> apply)[]
         {
-            (Protocol.MonDim, (s, b) => s.Monitor.Dim = b),
-            (Protocol.MonCut, (s, b) => s.Monitor.SpeakerMute = b),
-            (Protocol.MonMono, (s, b) => { s.Monitor.Mono = b; if (!b) s.Monitor.Polarity = false; }),
-            (Protocol.MonTalkback, (s, b) => s.Monitor.Talkback = b),
+            (new(Protocol.EntMonitor, Protocol.MonDim, 0), (s, b) => s.Monitor.Dim = b),
+            (new(Protocol.EntMonitor, Protocol.MonCut, 0), (s, b) => s.Monitor.SpeakerMute = b),
+            (new(Protocol.EntMonitor, Protocol.MonMono, 0), (s, b) => { s.Monitor.Mono = b; if (!b) s.Monitor.Polarity = false; }),
+            (new(Protocol.EntMonitor, Protocol.MonPolarity, 0), (s, b) => s.Monitor.Polarity = s.Monitor.Mono = b),
+            (new(Protocol.EntMonitor, Protocol.MonTalkback, 0), (s, b) => s.Monitor.Talkback = b),
+            (new(Protocol.EntOutputs, Protocol.FuMute, Protocol.PhonesL), (s, b) => s.Monitor.PhonesMute = b),
         };
-        var (sel, apply) = toggles[_pollPhase++ % toggles.Length];
-        var bv = d.GetByte(Protocol.EntMonitor, sel, 0);
-        var k = new RegKey(Protocol.EntMonitor, sel, 0);
-        if (bv is int v && _written.TryGetValue(k, out var wb) && wb[0] != (byte)(v != 0 ? 1 : 0))
+        var (k, apply) = toggles[_pollPhase++ % toggles.Length];
+        if (_written.ContainsKey(k) && d.GetByte(k.Entity, k.Selector, k.Channel) is int v && _written.TryGetValue(k, out var wb) && wb[0] != (byte)(v != 0 ? 1 : 0))
         {
             _written[k] = new[] { (byte)(v != 0 ? 1 : 0) };
             bool on = v != 0;
@@ -366,6 +365,18 @@ public sealed class DeviceController : IDisposable
             if (m == null) { lock (_capsLock) _caps.Remove(Cap.Meters); InfoChanged?.Invoke(); }
             else Meters(m);
         }
+    }
+
+    /// <summary>Takes over a level the user changed on the card itself.</summary>
+    void FollowLevel(RegKey key, RegKey? twin, Action<MixerState, double> apply)
+    {
+        if (!_written.TryGetValue(key, out var w)) return;
+        var db = _dev!.GetLevel(key.Entity, key.Selector, key.Channel, out bool ok);
+        var raw = Protocol.Le16(Protocol.DbToRaw(db));
+        if (!ok || raw.AsSpan().SequenceEqual(w)) return;
+        _written[key] = raw;
+        if (twin is RegKey t) _written[t] = raw;
+        _updateFromHardware(s => apply(s, db ?? MixerState.MinDb));
     }
 
     public void Dispose() { _cts.Cancel(); _wake.Set(); _thread.Join(2000); }

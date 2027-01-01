@@ -84,3 +84,12 @@ MI_04 HID (appears as a mouse: the iD button's ScrollControl mode).
 - Way out: close setup, unplug the card, restart Windows (updates are waiting for one too), run setup
   with the card unplugged, then plug it in.
 - `tools/Capture/Decode-Capture.ps1` turns captures into a table; `docs/protocol.md` collects the results.
+
+### Update, 2027-01-01
+
+- **V2.1.1 is for MK3 devices only** and does not recognise the MkI. Use **iD v4.4.2** (driver 5.5.1), which does.
+- Both Visual C++ runtimes are needed first: x64 for the launcher, x86 or setup ends with error 1603.
+- Install with the card unplugged. Afterwards the card runs on `audientusbaudio` without hanging.
+- The app starts in the notification area without a window; click its iD icon.
+- `tools/Capture/Start-Capture.ps1` records the iD14 only and drops the audio. The software side is captured
+  (`docs/protocol.md`); the knob and buttons on the card, DAW THRU and plug-in are not.

@@ -11,31 +11,29 @@ switched on**. The user must never have to turn it off.
 - Windows sound and recording go through VB-Audio cables. They are third-party kernel drivers, so check
   them with Memory Integrity on whenever a new version is recommended. ASIO does not need them.
 
-## Missing compared with the original
+## Compared with the original
 
-| Feature | In the code today | What the original's USB traffic must show |
+Captured on 2027-01-01 and written into the code the same day. **None of it has run on a card yet**: it has to be
+tried on a PC the user agrees to use.
+
+| Feature | In the code | Still open |
 | --- | --- | --- |
-| Output routing (speakers, headphones: main / cue / DAW) | panel and `StateCompiler` ready, switched off by `RouterCodes.Verified` | source code per output for each choice |
-| Cue solo on the speakers | ready, needs routing | same as above |
-| Headphone level and mute | panel controls disabled (`Cap.Phones`), no request written | entity, selector, channel |
-| +10 dB boost | written only if GET_RANGE answers, which it does not on 1.11 | the values written for on and off |
-| Optical format ADAT / S/PDIF | panel control disabled (`Cap.OpticalFormat`) | whether it is the clock selector pin (2 = S/PDIF, 3 = ADAT) or another request |
-| iD button modes | panel control disabled (`Cap.IdButton`) | request per mode, and the HID reports |
-| Cue master | written to 0x0c channels 3/4 | confirmation that the headphones follow it |
-| Start-up sequence | none | requests at plug-in, app start, stream start (possible cure for the silent Mic 2) |
-
-`StateCompiler` always selects clock pin 2 for the optical clock. By the card's own descriptors pin 2 is
-S/PDIF and pin 3 is ADAT, so an ADAT clock probably cannot be selected today.
-
-Each item is switched on only after its request was seen in a capture and repeated once.
-
+| Output routing (main / cue / DAW) | yes; the headphones take the main mix from 0x18/0x19, not from the speakers' 0x14/0x15 | DAW THRU codes follow from the descriptor, not captured |
+| Cue solo | yes, its own switch (0x36 / 0x15) | |
+| Headphone level and mute | yes | level write not captured, only read and mute |
+| +10 dB boost | yes, no longer depends on GET_RANGE | |
+| Optical format | yes | |
+| Optical clock | pin 3 for ADAT, pin 2 for S/PDIF (from the descriptor) | needs a real optical signal |
+| iD button modes | yes | what the button reports; whether the PC has to react |
+| Pan law | now linear like the original (-6 dB in the centre, was -3 dB) | |
+| External talkback microphone | no: the original plays a Windows input into DAW 4 | |
+| Requests at plug-in | the original writes nothing while it runs | capture of a plug-in |
 ## Known problems, from the earlier sessions
 
 - **Mic 2 silent when recording.** Capture slot 1 was exactly zero (-180 dB) until input gain 0 was written
   to channel 2 (SET 0x0b, selector 0x0b, data `00 00`); then a -95 dB noise floor appeared. Not checked
-  with real sound, and the handoff suspects a power cycle instead. The program never writes this value on
-  firmware 1.11, because it only does so when GET_RANGE answers and there the GET stalls. If the original
-  driver writes the input gain at start-up, that is the fix.
+  with real sound, and the handoff suspects a power cycle instead. The original was not seen to write anything at
+  start-up. The program now writes the boost value (0 or +10 dB) on every connect, which may cure this as well.
 - **Recording in ordinary apps can be silent.** `RecordBridge` puts Mic 1 on the left and Mic 2 on the
   right of the cable, so an app that reads only the left channel never hears Mic 2: a mono-mix option is
   needed. The two ends of Hi-Fi Cable at different rates (seen: 48000 / 44100) is the other suspect.

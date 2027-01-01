@@ -48,6 +48,10 @@ drivers entirely:
 
 ## Status (0.2.2)
 
+**In the source, not released and not tried on a card yet:** headphone level and mute, output routing, cue solo,
+iD button modes, +10 dB boost, ADAT / S/PDIF. Their requests were captured from the original software
+([docs/protocol.md](docs/protocol.md)); `tools/ProtocolTest` checks that the program writes the same bytes.
+
 Tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
 
 | Works | Not yet |
@@ -57,8 +61,8 @@ Tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Mem
 | ASIO: 10 in / 4 out, tested with the included test host | Testing in real DAWs |
 | Recording into Windows via a VB-Audio cable | |
 | Monitor: speaker level (follows the front knob), cut, dim, mono, mono + polarity, talkback | Headphone level, iD-button modes |
-| Sample rate 44.1 / 48 / 88.2 / 96 kHz, clock source, phase per input | Output routing (code exists, unverified) |
-| Meters | +10 dB boost (firmware 1.11 does not expose it) |
+| Sample rate 44.1 / 48 / 88.2 / 96 kHz, clock source, phase per input | Output routing |
+| Meters | +10 dB boost, optical format |
 | Windows sound → iD14 (via VB-CABLE), Windows volume and mute | Other models (MkII, iD4, iD24) |
 
 The uninstaller's driver removal has not been exercised end to end yet.
@@ -102,7 +106,7 @@ dotnet build src\ID14.slnx          # everything
 
 Projects: `ID14.Core` (USB, protocol, mixer model, streaming), `ID14.Service`, `ID14.Panel`,
 `ID14.Setup` (wizard and uninstaller), `ID14.Asio` (ASIO driver), `ID14.Probe` (developer tool),
-`tools/ToneTest`, `tools/AsioTest` (loads the ASIO driver like a DAW and checks the stream).
+`tools/ProtocolTest` (compares the writes with the original's, no card needed), `tools/ToneTest`, `tools/AsioTest` (loads the ASIO driver like a DAW and checks the stream).
 
 ## Notes for developers
 

@@ -60,7 +60,7 @@ public sealed class SystemSettings
 {
     public int SampleRate { get; set; } = 48000;
     public ClockSource Clock { get; set; } = ClockSource.Internal;
-    public OpticalFormat Optical { get; set; } = OpticalFormat.Adat;
+    public OpticalFormat Optical { get; set; } = OpticalFormat.Spdif;
     public static readonly int[] Rates = { 44100, 48000, 88200, 96000 };
 }
 
@@ -75,7 +75,7 @@ public sealed class ViewSettings
 public sealed class MixerState
 {
     public const double MinDb = -96, MaxDb = 6;
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public int Version { get; set; } = CurrentVersion;
     /// <summary>
@@ -148,16 +148,17 @@ public sealed class MixerState
         var st = JsonSerializer.Deserialize<MixerState>(s, Json) ?? new MixerState();
         if (st.Inputs.Count != Protocol.MixerInputs) st.Inputs = DefaultInputs();
         st.View ??= new(); st.Monitor ??= new(); st.System ??= new(); st.Linked ??= new();
-        if (st.Version < CurrentVersion)
-        {
+        if (st.Version < 2)        {
             // v1 used one balance knob per linked pair: give each side its own hard pan again
             foreach (int p in st.Linked)
             {
                 st.Inputs[p].Main.Pan = st.Inputs[p].Cue.Pan = -1;
                 st.Inputs[p + 1].Main.Pan = st.Inputs[p + 1].Cue.Pan = 1;
             }
-            st.Version = CurrentVersion;
         }
+        // before v3 the optical format could not be chosen, so the stored value was never the user's
+        if (st.Version < 3) st.System.Optical = OpticalFormat.Spdif;
+        st.Version = CurrentVersion;
         foreach (var c in st.Inputs) { c.Name = Clip(c.Name); c.Main ??= new(); c.Cue ??= new(); }
         if (!SystemSettings.Rates.Contains(st.System.SampleRate)) st.System.SampleRate = 48000;
         return st;

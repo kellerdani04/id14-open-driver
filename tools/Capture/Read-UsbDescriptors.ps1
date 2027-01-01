@@ -48,7 +48,7 @@ foreach ($hub in [UsbDesc]::Hubs()) {
   foreach ($port in 1..30) {
     $c = [UsbDesc]::Conn($h, $port); if ($null -eq $c) { continue }
     if ([BitConverter]::ToUInt16($c, 12) -ne $VendorId -or [BitConverter]::ToUInt16($c, 14) -ne $ProductId) { continue }
-    $lines.Add("port $port  speed $($c[23]) (1=full 2=high)")
+    $lines.Add("port $port  address $([BitConverter]::ToUInt16($c, 25))  speed $($c[23]) (1=full 2=high)")
     $lines.Add("DEVICE $(& $hex $c[4..21])")
     $head = [UsbDesc]::Desc($h, $port, 2, 0, 0, 9)
     $cfg = [UsbDesc]::Desc($h, $port, 2, 0, 0, [BitConverter]::ToUInt16($head, 2))

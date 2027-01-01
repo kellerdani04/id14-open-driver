@@ -14,13 +14,13 @@ public static class Cap
     public const string MonoMode = "monoMode";
     public const string DimLevel = "dimLevel";
     public const string Meters = "meters";
-    /// <summary>Output routing matrix (needs hardware-verified router codes).</summary>
+    /// <summary>Output routing matrix (speakers and headphones: main, cue or DAW).</summary>
     public const string Routing = "routing";
-    /// <summary>Separate headphone level and mute (control not identified yet on the MkI).</summary>
+    /// <summary>Separate headphone level and mute.</summary>
     public const string Phones = "phones";
-    /// <summary>ADAT / S/PDIF optical input format (control not identified yet on the MkI).</summary>
+    /// <summary>ADAT / S/PDIF optical input format.</summary>
     public const string OpticalFormat = "opticalFormat";
-    /// <summary>iD button function assignment (mechanism not identified yet on the MkI).</summary>
+    /// <summary>iD button function assignment.</summary>
     public const string IdButton = "idButton";
     /// <summary>Phase invert on optical inputs (some firmware refuses it).</summary>
     public const string OpticalPhase = "opticalPhase";
@@ -28,10 +28,6 @@ public static class Cap
     /// <summary>Why a feature is unavailable, for the panel's tooltips.</summary>
     public static string WhyMissing(string cap) => cap switch
     {
-        Routing => "Output routing codes for the iD14 MkI are not verified on hardware yet, so routing is left as the card has it.",
-        Phones => "The headphone level control of the iD14 MkI has not been identified yet; use the encoder on the card.",
-        OpticalFormat => "The optical format control of the iD14 MkI has not been identified yet.",
-        IdButton => "The iD button assignment mechanism of the iD14 MkI has not been identified yet.",
         Meters => "This firmware does not report meter levels over USB.",
         _ => "The connected card's firmware does not support this control.",
     };

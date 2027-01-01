@@ -25,7 +25,7 @@ public static class StateCompiler
     {
         OutputSource.DawThru => (byte)output,                      // playback channel n, unprocessed
         OutputSource.CueMix => (byte)(RouterCodes.Cue + (output & 1)),
-        _ => (byte)(RouterCodes.Main + (output & 1)),
+        _ => (byte)((output < 2 ? RouterCodes.SpeakersMain : RouterCodes.PhonesMain) + (output & 1)),
     };
 
     public static Dictionary<RegKey, byte[]> Compile(MixerState s, ISet<string> caps, DeviceLimits? limits = null)
@@ -77,6 +77,15 @@ public static class StateCompiler
 
         // ---- monitor section
         var m = s.Monitor;
+        if (caps.Contains(Cap.Phones))
+            foreach (int ch in new[] { Protocol.PhonesL, Protocol.PhonesR })
+            {
+                Level(Protocol.EntOutputs, Protocol.FuVolume, ch, m.PhonesDb);
+                Byte(Protocol.EntOutputs, Protocol.FuMute, ch, B(m.PhonesMute));
+            }
+        if (caps.Contains(Cap.IdButton))
+            r[new RegKey(Protocol.EntMonitor, Protocol.MonIdButton, 0)] = Protocol.IdButtonValue(m.IdButton);
+        Byte(Protocol.EntMonitor, Protocol.MonCueSolo, 0, B(s.CueSolo));
         Level(Protocol.EntMonitor, Protocol.MonVolume, 0, m.SpeakerDb);
         Byte(Protocol.EntMonitor, Protocol.MonCut, 0, B(m.SpeakerMute));
         Byte(Protocol.EntMonitor, Protocol.MonDim, 0, B(m.Dim));
@@ -86,12 +95,14 @@ public static class StateCompiler
         if (caps.Contains(Cap.MonoMode)) Byte(Protocol.EntMonitor, Protocol.MonMonoMode, 0, (byte)m.MonoMode);
         bool tbAvailable = m.TalkbackInput is int;
         Byte(Protocol.EntMonitor, Protocol.MonTalkback, 0, B(m.Talkback && tbAvailable));
-        if (caps.Contains(Cap.TalkbackSource) && m.TalkbackInput is int tbIn)
-            Byte(Protocol.EntMonitor, Protocol.MonTalkbackSource, 0, (byte)tbIn);   // router input code == mixer input index
+        if (caps.Contains(Cap.TalkbackSource))
+            Byte(Protocol.EntMonitor, Protocol.MonTalkbackSource, 0, (byte)(m.TalkbackInput ?? Protocol.TalkbackNone));   // router input code == mixer input index
 
-        // ---- clock and sample rate
+        // ---- optical format, clock and sample rate
+        if (caps.Contains(Cap.OpticalFormat))
+            r[new RegKey(Protocol.EntInputTerminal, 0x00, 0)] = new byte[] { (byte)s.System.Optical, 0, 0, 0 };
         if (caps.Contains(Cap.Clock))
-            Byte(Protocol.EntClockSelector, 0x01, 0, (byte)(s.System.Clock == ClockSource.Internal ? 1 : 2));
+            Byte(Protocol.EntClockSelector, 0x01, 0, (byte)(s.System.Clock == ClockSource.Internal ? 1 : s.System.Optical == OpticalFormat.Spdif ? 2 : 3));
         if (caps.Contains(Cap.SampleRate))
         {
             var b = new byte[4];
@@ -99,21 +110,20 @@ public static class StateCompiler
             r[SampleRateKey] = b;
         }
 
-        // ---- output routing (speakers 1/2, phones 3/4); cue solo auditions the cue on the speakers
+        // ---- output routing (speakers 1/2, phones 3/4); cue solo is a switch of the monitor section
         if (caps.Contains(Cap.Routing))
         {
-            var spk = s.CueSolo ? OutputSource.CueMix : s.Speakers;
-            for (int o = 0; o < 2; o++) Byte(Protocol.EntRouter, 0x06, o, RouteCode(spk, o));
+            for (int o = 0; o < 2; o++) Byte(Protocol.EntRouter, 0x06, o, RouteCode(s.Speakers, o));
             for (int o = 2; o < 4; o++) Byte(Protocol.EntRouter, 0x06, o, RouteCode(s.Headphones, o));
         }
         return r;
     }
 
-    /// <summary>-3 dB equal-power pan law; a hard-panned channel stays at unity on its side.</summary>
+    /// <summary>Linear pan law as in the original mixer: -6 dB each side in the centre, unity when hard-panned.</summary>
     static (double?, double?) Pan(double faderDb, double pan)
     {
-        double a = (Math.Clamp(pan, -1, 1) + 1) * Math.PI / 4;
-        return (Gain(faderDb, Math.Cos(a)), Gain(faderDb, Math.Sin(a)));
+        double right = (Math.Clamp(pan, -1, 1) + 1) / 2;
+        return (Gain(faderDb, 1 - right), Gain(faderDb, right));
     }
 
     static double Lin2Db(double g) => g <= 1e-6 ? double.NegativeInfinity : 20 * Math.Log10(g);
@@ -132,14 +142,11 @@ public sealed class DeviceLimits
 }
 
 /// <summary>
-/// Router codes for the iD14 MkI. Derived from the router's descriptor (see <see cref="StateCompiler.RouteCode"/>):
-/// 0x0e/0x0f = main bus raw, 0x10/0x11 = cue bus (after the cue master), 0x12..0x17 = monitor section
-/// outputs. Which monitor channel pair is the monitored main mix is not verified on hardware, so
-/// routing stays disabled (<see cref="Cap.Routing"/> is never reported) until it is.
+/// Router codes of the iD14 MkI, as the original software writes them (docs/protocol.md): a code is the
+/// index into the router's inputs (see <see cref="StateCompiler.RouteCode"/>). The speakers and the headphones
+/// each take the main mix from their own monitor path, so their levels stay independent.
 /// </summary>
 public static class RouterCodes
 {
-    public static byte Main = 0x14;
-    public static byte Cue = 0x10;
-    public static bool Verified = false;
+    public const byte Cue = 0x10, SpeakersMain = 0x14, PhonesMain = 0x18;
 }

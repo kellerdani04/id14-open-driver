@@ -4,7 +4,7 @@ Work in progress. Every statement carries its source:
 
 - **[D]** read from the card's own USB descriptors (firmware 1.11, 2026-12-30, `tools/Capture/Read-UsbDescriptors.ps1`)
 - **[H]** seen on the hardware with iD14 Open Driver
-- **[C]** seen in a capture of the original driver (none yet)
+- **[C]** seen in a capture of the original software: iD 4.4.2, driver 5.5.1, firmware 1.11, 2027-01-01
 - **[?]** assumption, or taken from projects for other Audient models
 
 ## Device [D]
@@ -42,37 +42,55 @@ wValue = selector << 8 | channel, wIndex = entity << 8 | 0. Levels: int16, 1/256
 
 | Entity | Selector | Channel | Data | Meaning | Source |
 | --- | --- | --- | --- | --- | --- |
-| 0x0a | - | 1-4 | - | output unit; its descriptor declares **no** controls | D |
-| 0x0b | 0x0b | 1-10 | int16 | input gain, declared read/write on all ten inputs; GET stalls, SET accepted | D, H |
+| 0x01 | 0x00 | 0 | 4 bytes | optical format: 0 = ADAT, 1 = S/PDIF | C |
+| 0x0a | 0x01 | 3, 4 | 1 byte | headphone mute | C |
+| 0x0a | 0x02 | 3, 4 | int16 | headphone level; the original polls channel 3 (0x8000 = off), writing it is an assumption | C, ? |
+| 0x0b | 0x0b | 1-10 | int16 | +10 dB boost: `00 0a` = on, `00 00` = off; GET stalls | C |
 | 0x0b | 0x0d | 1-10 | 1 byte | phase invert | D, H |
 | 0x0c | 0x02 | 1-4 | int16 | bus masters Main L/R, Cue L/R | D, H |
 | 0x28 | 0x01 | 0 | 1 byte | clock source pin | D, H |
 | 0x29 | 0x01 | 0 | uint32 | sample rate in Hz | D, H |
 | 0x29-0x2b | 0x02 | 0 | 1 byte | clock valid | ? for 0x2a/0x2b: no controls declared |
-| 0x33 | 0x06 | 0-3 | 1 byte | router source for each output | ? |
-| 0x36 | 0x00, 0x03, 0x04, 0x05 | 0 | 1 byte | mono, polarity, cut, dim | H |
-| 0x36 | 0x01, 0x06, 0x07, 0x08 | 0 | | mono mode, dim level, talkback, talkback source | ? |
+| 0x33 | 0x06 | 0-3 | 1 byte | router source for each output (see below) | C |
+| 0x36 | 0x00, 0x03, 0x04, 0x05 | 0 | 1 byte | mono, polarity, cut, dim | H, C |
+| 0x36 | 0x01 | 0 | 1 byte | mono mode: 0 = centre, 1 = left, 2 = right | C |
+| 0x36 | 0x06 | 0 | int16 | dim level | C |
+| 0x36 | 0x07 | 0 | 1 byte | talkback on | C |
+| 0x36 | 0x08 | 0 | 1 byte | talkback source, a router code: 4 = Mic 1, 5 = Mic 2, 6 = Digi 1, 3 = DAW 4 (external microphone), 0xff = none | C |
+| 0x36 | 0x10 | 0 | 2 bytes | iD button: number of the selector it toggles (0 mono, 3 mono + polarity, 5 dim, 7 talkback), `ff ff` = ScrollControl | C |
+| 0x36 | 0x15 | 0 | 1 byte | cue solo on the speakers; the router is not touched | C |
 | 0x36 | 0x12 | 0 | int16 | speaker volume, follows the front knob | H |
-| 0x37 | ? | ? | ? | extension code 2, two outputs from the bus masters; purpose unknown | D |
+| 0x37 | ? | ? | ? | extension code 2: main mix path of the headphones (router 0x18/0x19); no request to it was seen | D, C |
 | 0x3c | 0x01 | input*4+output | int16 | mixer cell; inputs Mic 1-2, Opt 1-8, DAW 1-4 | H |
 | 0x3c | MEM | 0 | block | meters | H |
 
 ## Router source codes
 
-The router has 26 input channels, in pin order [D]. If the code is simply the index [?]:
+The router has 26 input channels, in pin order [D]. The code is the index: all six codes captured fit it [C].
 
 | Code | Source |
 | --- | --- |
-| 0x00-0x03 | DAW 1-4 |
+| 0x00-0x03 | DAW 1-4 (not captured as an output source: the original warns that DAW THRU has no volume control) |
 | 0x04-0x0d | inputs 1-10 |
-| 0x0e-0x11 | bus masters Main L/R, Cue L/R |
-| 0x12-0x17 | monitor section outputs 1-6 |
-| 0x18-0x19 | unit 0x37 outputs 1-2 |
+| 0x0e-0x11 | bus masters Main L/R, Cue L/R; **0x10/0x11 = cue mix**, on either output pair [C] |
+| 0x12-0x17 | monitor section outputs 1-6; **0x14/0x15 = main mix on the speakers** [C] |
+| 0x18-0x19 | unit 0x37 outputs 1-2 = **main mix on the headphones** [C] |
 
 MixiD's iD14 table uses 0x19-0x1e. Most of that lies outside this range, so it probably belongs to the
-MkII and **must not** be used here. Captures of the original driver have to settle this.
+MkII and **must not** be used here.
+
+## Behaviour of the original [C]
+
+- **Nothing is written at start-up or while idle.** It polls every control of 0x36 that it shows, the headphone
+  mute and level, the clocks and the meters, about 100 times a second. There is no start-up write that would explain
+  the silent Mic 2. (The capture began after the app had started; plug-in itself is not captured yet.)
+- **Pan law:** linear, -6 dB each side in the centre. Fader at -1 dB, panned right: L -15.67, R -2.76 dB.
+- **Talkback source:** the channel is taken out of the main mix and sent to both cue sides at -6 dB.
+- **Sample rate:** both streaming interfaces to alt 0, the rate written twice 25 ms apart, then alt 1 again.
+- **Optical clock without a signal:** the app shows it as chosen, but no selector write is sent.
+- Muting a channel writes "off" to all four of its cells.
 
 ## Still to be captured
 
-Router codes, headphone level, purpose of 0x37, input gain values (+10 dB boost), optical format, iD button
-modes and HID reports, talkback, and what is sent at plug-in, app start and stream start.
+The knob and the buttons on the card (speaker/headphone level, iD button and its HID reports), DAW THRU, the
+optical clock with a real signal, and plug-in.

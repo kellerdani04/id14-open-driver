@@ -4,11 +4,12 @@ Decodes the iD14's control requests and button/knob reports from a USBPcap captu
   .\Decode-Capture.ps1 capture.pcapng                    device found by its descriptor (2708:0002)
   .\Decode-Capture.ps1 capture.pcapng -Device 7          device address given by hand
   .\Decode-Capture.ps1 capture.pcapng -OutFile out.tsv
+  .\Decode-Capture.ps1 capture.pcapng -WritesOnly -From 30    writes and button reports after second 30
 
 Only packets of the iD14 are read; other devices are skipped. Audio is counted, never written out.
 Runs on Windows PowerShell 5.1, nothing to install.
 #>
-param([Parameter(Mandatory)][string]$Path, [int]$Device = -1, [string]$OutFile, [switch]$IncludeMeters)
+param([Parameter(Mandatory)][string]$Path, [int]$Device = -1, [string]$OutFile, [switch]$IncludeMeters, [double]$From = 0, [switch]$WritesOnly)
 $ErrorActionPreference = 'Stop'
 if (-not ('ID14Capture.Decoder' -as [type])) {
 Add-Type -TypeDefinition @'
@@ -24,7 +25,7 @@ public class Decoder {
   const ushort Vid = 0x2708, Pid = 0x0002;
   public bool IncludeMeters;
   public readonly List<Row> Rows = new List<Row>();
-  public int Device = -1, OtherPackets, Meters;
+  public int Device = -1, OtherPackets, Meters; public double Start;
   public readonly SortedDictionary<int, long> IsoPackets = new SortedDictionary<int, long>();
 
   static ushort U16(byte[] b, int o) { return BitConverter.ToUInt16(b, o); }
@@ -98,7 +99,7 @@ public class Decoder {
     if (Device < 0) throw new InvalidDataException("the capture holds no iD14 descriptor; replug the card while capturing, or pass -Device <address>");
     var pending = new Dictionary<ulong, Pending>(); var lastReport = new Dictionary<int, string>(); double t0 = -1;
     foreach (var p in Read(path)) {
-      if (t0 < 0) t0 = p.T;
+      if (t0 < 0) Start = t0 = p.T;
       byte[] b = p.B; if (!Valid(b)) continue;
       if (U16(b, 19) != Device) { OtherPackets++; continue; }
       int o = U16(b, 0), n = b.Length - o, ep = b[21]; ulong irp = BitConverter.ToUInt64(b, 2);
@@ -192,7 +193,7 @@ public class Decoder {
 $dec = New-Object ID14Capture.Decoder
 $dec.IncludeMeters = [bool]$IncludeMeters
 $dec.Run((Resolve-Path -LiteralPath $Path).ProviderPath, $Device)
-$rows = $dec.Rows | Select-Object @{n='Time';e={$_.Time.ToString('0.000',[Globalization.CultureInfo]::InvariantCulture)}},Kind,Request,Entity,Selector,Channel,Length,Data,Meaning,Status
+$rows = $dec.Rows | Where-Object { $_.Time -ge $From -and (-not $WritesOnly -or $_.Request -like 'SET*' -or $_.Kind -in 'REPORT', 'VENDOR' -or $_.Meaning -like 'SET*') } | Select-Object @{n='Time';e={$_.Time.ToString('0.000',[Globalization.CultureInfo]::InvariantCulture)}},Kind,Request,Entity,Selector,Channel,Length,Data,Meaning,Status
 if ($OutFile) { $rows | ConvertTo-Csv -NoTypeInformation -Delimiter "`t" | Set-Content -Encoding utf8 -LiteralPath $OutFile } else { $rows }
 $iso = ($dec.IsoPackets.GetEnumerator() | ForEach-Object { 'ep {0:x2}: {1}' -f $_.Key, $_.Value }) -join ', '
-Write-Host "device $($dec.Device): $($dec.Rows.Count) rows; $($dec.Meters) meter reads hidden; audio packets not decoded: $(if($iso){$iso}else{'none'}); $($dec.OtherPackets) packets of other devices skipped"
+Write-Host "started $([DateTimeOffset]::FromUnixTimeMilliseconds([long]($dec.Start * 1000)).LocalDateTime.ToString('HH:mm:ss'))  device $($dec.Device): $($dec.Rows.Count) rows; $($dec.Meters) meter reads hidden; audio packets not decoded: $(if($iso){$iso}else{'none'}); $($dec.OtherPackets) packets of other devices skipped"
