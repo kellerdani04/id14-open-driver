@@ -98,6 +98,7 @@ with the iD button set to Mono.
 - The speaker and headphone buttons choose what the knob controls; the choice itself was not seen in any polled value.
 - Turning the knob moves the selected output's level, from 0x8000 (off) upwards: speakers 0x36 / 0x12, headphones
   0x0a / 0x02 channel 3.
+- The original's on-screen knob follows the speakers only; the headphone level is read but not shown (seen by the user).
 - Pressing the knob mutes the selected output: speakers 0x36 / 0x04, headphones 0x0a / 0x01 channel 3.
 - The iD button switches the selector it was given (0x36 / 0x10). Mono: 0x36 / 0x00 switches on each press.
 
