@@ -39,3 +39,37 @@ tried on a PC the user agrees to use.
   can put both mics on both sides (MONO MIX). The two ends of Hi-Fi Cable at different rates (seen: 48000 / 44100) is the other suspect.
 - **Do not go back to:** matching the system cable by `Contains("CABLE Output")` (it caught Hi-Fi Cable and
   shifted the pitch), or capturing only while an ASIO client is open (tried and dropped).
+
+- **ASIO output latency is not always what the DAW is told** (found by reading and simulation, older than 0.3.1).
+  After a start the cushion can settle up to two buffers shorter than `getLatencies` says, and after a playback
+  stall it stays longer until the DAW restarts the driver. Overdubs can land a few ms off. Idea: `Reprime()` at the
+  first commit after `Resync()`, and again when the cushion has grown well past its target.
+
+## The crash up to 0.3.0
+
+Windows stopped with bug check 0x139, parameter 1 = 0xA, in `USBXHCI.SYS`.
+
+**Cause.** Playback sent one millisecond of audio per USB frame. At 48 kHz that is 768 bytes, which WinUSB cuts into 4
+of the frame's 8 packets and leaves the rest out. When such a frame reached `USBXHCI.SYS` too late, it wrote a "late"
+status for packets that did not exist, past the end of the request.
+
+**Evidence.**
+- In all six crash dumps the processor was about to call a function whose address read `0xC0050000`. That is the
+  status code `USBD_STATUS_ISO_NOT_ACCESSED_LATE`, written over the pointer.
+- At 96 kHz the audio happens to need all 8 packets. The logs hold more than 7.7 hours at 96 kHz, with late transfers and
+  no crash, and about five and a half minutes at 48 kHz, ending in the crashes. 0.2.3 was blamed first because the rate
+  was switched to 48 kHz 38 seconds after it was installed.
+- Another WinUSB project describes the same overrun:
+  [thufur 84e16c9](https://github.com/zhs852/thufur/commit/84e16c948715e714387f5414c7b25227390e9850).
+  Microsoft does not document it.
+
+**Change in 0.3.1.** Every transfer fills all 8 packets (104 audio frames); the rate is met by the distance between
+transfers (`FullFramePacer`). `IsochPipe` no longer accepts a length, so a partly filled frame cannot be sent.
+`tools/StreamSafetyTest` checks the schedule without a card.
+
+**Still open: nothing of this has run on a card.** Audio now arrives in bursts of 104 frames every 2 to 3 ms at
+44.1 and 48 kHz. If the card's own buffer is too small for that, the sound will crackle; 96 kHz is closest to the old
+pattern, so try it first. Use a PC where a crash does no harm.
+
+**Setup.** 0.3.0 deleted the driver package it had just added when the card was unplugged. 0.3.1 removes only the other
+copies and reports an error if the package is missing afterwards.

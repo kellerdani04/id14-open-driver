@@ -18,7 +18,7 @@ public sealed class TalkbackBridge : IDisposable
     readonly object _lock = new();
     readonly ManualResetEventSlim _stopEvt = new(false);
     readonly AutoResetEvent _changed = new(false);
-    readonly float[] _out = new float[1024];      // playback thread only; a USB millisecond is at most ~100 frames
+    readonly float[] _out = new float[1024];      // playback thread only; a playback transfer is 104 frames
     float[] _mono = Array.Empty<float>();         // capture thread only
     volatile AsyncResampler? _rs;
     volatile string? _id;

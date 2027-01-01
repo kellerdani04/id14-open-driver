@@ -46,12 +46,16 @@ drivers entirely:
   strips with cue sends, link, solo/cut, phase, tape labels, the monitor section, system settings,
   presets and keyboard shortcuts. It lives in the notification area.
 
-## Status (0.3.0, test version)
+## Status (0.3.1, test version)
+
+> **Versions up to 0.3.0 can crash Windows** (bug check 0x139 in `USBXHCI.SYS`) while playing at 44.1, 48 or
+> 88.2 kHz. Do not use them. 0.3.1 changes how audio is sent to avoid this, **but has not run on a card yet**:
+> save your work before trying it. Details: [docs/roadmap.md](docs/roadmap.md#the-crash-up-to-030).
 
 **New in 0.3.0 and not tried on a card yet:** headphone level and mute, output routing, cue solo, iD button modes,
 +10 dB boost, ADAT / S/PDIF, external talkback microphone, and a mono mix of both mics for recording apps. The card's
 requests were captured from the original software ([docs/protocol.md](docs/protocol.md)); `tools/ProtocolTest` checks
-that the program writes the same bytes. **0.2.2 is the last version tested on a card**: go back to it if this one fails.
+that the program writes the same bytes. Do not go back to 0.2.2 if this one fails; use the original software instead.
 
 0.2.2 was tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
 
@@ -108,7 +112,7 @@ dotnet build src\ID14.slnx          # everything
 
 Projects: `ID14.Core` (USB, protocol, mixer model, streaming), `ID14.Service`, `ID14.Panel`,
 `ID14.Setup` (wizard and uninstaller), `ID14.Asio` (ASIO driver), `ID14.Probe` (developer tool),
-`tools/ProtocolTest` (compares the writes with the original's, no card needed), `tools/ToneTest`, `tools/AsioTest` (loads the ASIO driver like a DAW and checks the stream).
+`tools/ProtocolTest` (compares the writes with the original's, no card needed), `tools/StreamSafetyTest` (checks the playback schedule, no card needed), `tools/ToneTest`, `tools/AsioTest` (loads the ASIO driver like a DAW and checks the stream).
 
 ## Notes for developers
 
@@ -118,7 +122,9 @@ Projects: `ID14.Core` (USB, protocol, mixer model, streaming), `ID14.Service`, `
 * The mixer unit (entity 0x3C) numbers its inputs **physical 1–10 first, then DAW 1–4**; the
   router uses the opposite order. See `Protocol.HwMixerInput`.
 * Playback: interface 1 alt 1, isochronous OUT 0x01 (24-bit in 4-byte slots, 4 channels),
-  feedback IN 0x81 (16.16 frames per microframe); one 1 ms transfer per frame, 16 in flight.
+  feedback IN 0x81 (16.16 frames per microframe); every transfer
+  fills one 1 ms frame (104 audio frames), and the rate is set by how far apart they go out. **Never send a partly
+  filled frame**: one that arrives late crashes Windows (see `FullFramePacer`).
 * Capture: interface 2 alt 1, isochronous IN 0x82 (10 channels, 24-bit in 4-byte slots).
   WinUSB refuses to change an alternate setting while any isochronous transfer of the function is
   in flight (ERROR_BUSY), so both are selected before either stream starts.
@@ -155,7 +161,9 @@ frekvencia, órajel, szintmérők, a Windows hangja és hangereje, **ASIO** (a D
 „iD14 Open Driver” eszközt: 10 bemenet, 4 kimenet), és felvétel a Windowsba a VB-Audio Hi-Fi Cable
 eszközön keresztül. **Új a 0.3.0 tesztverzióban, kártyán még nincs kipróbálva:** fejhallgató hangereje és
 némítása, kimenetek útválasztása, cue solo, iD gomb módok, +10 dB, ADAT / S/PDIF, külső talkback
-mikrofon, és a két mikrofon monó felvétele. Az utolsó kipróbált verzió a 0.2.2: abban a Mic 2 felvételi
+mikrofon, és a két mikrofon monó felvétele. **A 0.3.0-ig minden verzió
+összeomlaszthatja a Windowst** (44,1, 48 és 88,2 kHz-en), ezért ne használd őket. A 0.3.1 ezt javítja, de kártyán még
+nincs kipróbálva. A 0.2.2-ben a Mic 2 felvételi
 csatornája néma volt.
 
 **Eltávolítás:** Beállítások → Alkalmazások → *iD14 Open Driver*. Előtte húzd ki a kártyát.

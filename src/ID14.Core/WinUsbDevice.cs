@@ -215,8 +215,6 @@ public static unsafe class Native
     [DllImport("winusb.dll", SetLastError = true)]
     public static extern bool WinUsb_ReadIsochPipeAsap(IntPtr bufHandle, uint offset, uint len, bool cont, uint packets, USBD_ISO_PACKET_DESCRIPTOR* desc, NativeOverlapped* ov);
     [DllImport("winusb.dll", SetLastError = true)]
-    public static extern bool WinUsb_WriteIsochPipeAsap(IntPtr bufHandle, uint offset, uint len, bool cont, NativeOverlapped* ov);
-    [DllImport("winusb.dll", SetLastError = true)]
     public static extern bool WinUsb_WriteIsochPipe(IntPtr bufHandle, uint offset, uint len, ref uint frameNumber, NativeOverlapped* ov);
     [DllImport("winusb.dll", SetLastError = true)]
     public static extern bool WinUsb_GetCurrentFrameNumber(IntPtr h, out uint frame, out long timestamp);

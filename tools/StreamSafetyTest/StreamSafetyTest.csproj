@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ID14.Core\ID14.Core.csproj" />
+    <!-- setup itself needs administrator rights and a payload; only its package logic is tested -->
+    <Compile Include="..\..\src\ID14.Setup\PublishedDriver.cs" Link="PublishedDriver.cs" />
+  </ItemGroup>
+</Project>

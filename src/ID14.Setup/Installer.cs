@@ -143,18 +143,12 @@ public sealed class Installer
         if (code is not (0 or 259 or 3010)) throw new InvalidOperationException($"pnputil failed ({code})");
         if (code == 3010) Say(L.T("Windows asks for a restart to finish the driver update.", "A Windows újraindítást kér az illesztő frissítéséhez."));
         // drop older copies of this package that no device uses any more (in-use ones are refused, which is fine)
-        foreach (var old in OurDriverPackages())
-            if (!SamePackage(old)) Shell.Run(Shell.System32("pnputil.exe"), $"/delete-driver {Path.GetFileName(old)}");
-    }
-
-    bool SamePackage(string oemInf)
-    {
-        try
-        {
-            string cat = Path.ChangeExtension(oemInf, ".cat");
-            return File.Exists(cat) && File.ReadAllBytes(cat).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(Dir, "driver", "id14.cat")));
-        }
-        catch { return false; }
+        string? added = PublishedDriver.NameFrom(output);
+        foreach (var old in PublishedDriver.Outdated(OurDriverPackages().Select(f => Path.GetFileName(f)).ToList(), added))
+            Shell.Run(Shell.System32("pnputil.exe"), $"/delete-driver {old}");
+        // without the package Windows would give the card to its own driver, which hangs with it
+        if (!OurDriverPackages().Any(f => added == null || Path.GetFileName(f).Equals(added, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException(L.T("the driver is missing from the Windows driver store after installing it", "az illesztő a telepítés után hiányzik a Windows illesztőtárából"));
     }
 
     /// <summary>Published copies (oemNN.inf) of this project's INF in the driver store. Text match, so it works in any Windows language.</summary>

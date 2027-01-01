@@ -194,8 +194,10 @@ public:
     }
 
     // Silence kept ahead of the service's playback: input comes in 1 ms bursts and playback takes
-    // 1 ms per packet, so one buffer plus 4 ms of slack never runs dry.
-    long Prefill() const { return _bufSize + 4 * _rate / 1000; }
+    // 104 frames at a time (UsbPlayback.FramesPerTransfer), so one buffer plus one such block plus
+    // 4 ms of slack never runs dry.
+    long Slack() const { return 104 + 4 * _rate / 1000; }
+    long Prefill() const { return _bufSize + Slack(); }
 
     ASIOError getLatencies(long* in, long* out) override
     {
@@ -204,7 +206,7 @@ public:
         long play = _hdr->playLatency > 0 ? _hdr->playLatency : 16 * _rate / 1000;
         if (in) *in = b + _rate / 1000;                    // plus one USB transfer of input
         // output is taken at the next buffer boundary (one buffer), then waits behind the cushion and the USB transfers
-        if (out) *out = b + b + 4 * _rate / 1000 + play;
+        if (out) *out = b + b + Slack() + play;
         return ASE_OK;
     }
 

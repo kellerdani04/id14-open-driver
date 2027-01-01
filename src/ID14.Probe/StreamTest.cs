@@ -62,37 +62,43 @@ static class StreamTest
         SetRate(d, 48000);
         var play = d.Associated(PlayIfIndex);
         if (!Native.WinUsb_SetCurrentAlternateSetting(play, 1)) throw new System.ComponentModel.Win32Exception();
-        const int slots = 8, rate = 48000;
-        using var pipe = new IsochPipe(play, PlayEp, PlayMps, 1, slots);   // one 1 ms frame per transfer
+        const int rate = 48000, perTransfer = UsbPlayback.FramesPerTransfer;
+        int slots = UsbPlayback.SlotsFor(rate);
+        IsochPipe.Require(play, 1, PlayEp, PlayMps, 1);
+        using var pipe = new IsochPipe(play, PlayEp, PlayMps, 1, slots);   // one full 1 ms frame per transfer
         using var fb = new IsochPipe(play, FbEp, 4, 4, 4, packetsPerMs: 1);
         for (int i = 0; i < fb.Slots; i++) fb.Submit(i);
         double phase = 0, step = 2 * Math.PI * freq / rate, amp = 0.1 * 8388607;
-        double acc = 0, perMs = rate / 1000.0;
-        long sent = 0;
-        int Fill(int slot)
+        var pacer = new FullFramePacer(perTransfer);
+        long sent = 0; int late = 0;
+        void Fill(int slot)
         {
-            acc += perMs; int frames = (int)acc; acc -= frames;
             var buf = pipe.SlotBuffer(slot);
-            for (int f = 0; f < frames; f++)
+            for (int f = 0; f < perTransfer; f++)
             {
                 int v = (int)(Math.Sin(phase) * amp) << 8;
                 phase += step;
                 for (int c = 0; c < PlayCh; c++)
                     BinaryPrimitives.WriteInt32LittleEndian(buf.Slice((f * PlayCh + c) * Subslot), c < 2 ? v : 0);
             }
-            sent += frames;
-            return frames * PlayCh * Subslot;
+            sent += perTransfer;
         }
-        uint frame = pipe.CurrentFrame() + 4;
-        for (int i = 0; i < slots; i++) { int n = Fill(i); pipe.SubmitAtFrame(i, n, ref frame); }
+        void Send(int slot)
+        {
+            uint at = pacer.Next(pipe.CurrentFrame(), rate / 1000.0, out bool l);
+            if (l) late++;
+            pipe.SubmitAtFrame(slot, at);
+        }
+        for (int i = 0; i < slots; i++) Fill(i);
+        for (int i = 0; i < slots; i++) Send(i);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         int done = 0, errors = 0; uint lastFb = 0;
         while (sw.Elapsed.TotalSeconds < seconds)
         {
-            int slot;
-            try { slot = pipe.WaitOldest(500, out _); }
-            catch (UsbTransferException e) { errors++; Console.WriteLine(e.Message); slot = (done + slots - 1) % slots; frame = pipe.CurrentFrame() + 4; }
-            int n = Fill(slot); pipe.SubmitAtFrame(slot, n, ref frame); done++;
+            int slot = pipe.TryWaitOldest(500, out _, out int err);
+            if (slot < 0) throw new TimeoutException("playback transfers stopped completing");
+            if (err != 0) { errors++; Console.WriteLine($"transfer failed: error {err}"); }
+            Fill(slot); Send(slot); done++;
             try
             {
                 int fs = fb.WaitOldest(0, out _);
@@ -103,7 +109,7 @@ static class StreamTest
             catch (TimeoutException) { }
         }
         double secs = sw.Elapsed.TotalSeconds;
-        Console.WriteLine($"{done} transfers in {secs:F3}s ({done / secs:F1}/s, expect 1000/s); {sent} frames sent = {sent / secs:F0} Hz incl. prefill; errors {errors}; frame now {frame}");
+        Console.WriteLine($"{done} transfers in {secs:F3}s ({done / secs:F1}/s, expect {(double)rate / perTransfer:F1}/s); {sent} frames sent = {sent / secs:F0} Hz incl. prefill; errors {errors}; late {late}");
         Console.WriteLine($"feedback raw=0x{lastFb:X8} = {lastFb / 65536.0:F4} frames/microframe = {lastFb / 65536.0 * 8000:F1} Hz");
         Native.WinUsb_SetCurrentAlternateSetting(play, 0);
     }

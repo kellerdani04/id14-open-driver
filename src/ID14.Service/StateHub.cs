@@ -108,8 +108,7 @@ public sealed class StateHub : BackgroundService
             _talkback.Attach(rate);
             var asio = _asio;
             var p = new UsbPlayback(usb, rate, (dst, frames) => { _bridge.Fill(dst, frames); asio?.MixOutput(dst, frames); _talkback.Fill(dst, frames); },
-                m => _log.LogInformation("{msg}", m));
-            p.Failed += _ => _ctl.StreamFailed();
+                m => _log.LogInformation("{msg}", m), _ => _ctl.StreamFailed());
             _play = p;
             if (capOk)
             {

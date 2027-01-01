@@ -7,18 +7,23 @@ namespace ID14.Core;
 /// WinUSB-bound audio function: interface 1 alt 1, isochronous OUT 0x01 (24-bit in 4-byte subslots)
 /// with the asynchronous feedback endpoint 0x81.
 ///
-/// Each transfer carries exactly one 1 ms USB frame scheduled at an explicit frame number (WinUSB
-/// packs it into the first microframes), eight transfers in flight. How many audio frames go into
-/// each millisecond follows the card's feedback (its own clock), accumulated fractionally, so the
-/// stream neither starves nor floods the card at any sample rate.
+/// Each transfer fills all eight packets of one 1 ms USB frame, scheduled at an explicit frame number,
+/// with about 16 ms in flight. The card's feedback (its own clock) sets how far apart the transfers go
+/// out, so the stream neither starves nor floods the card. Never send partly filled frames here:
+/// <see cref="FullFramePacer"/> explains how they crash Windows.
 /// </summary>
 public sealed class UsbPlayback : IDisposable
 {
     public const int Channels = 4;
     const byte PlayIfIndex = 0, PlayEp = 0x01, FbEp = 0x81;
-    const int PlayMps = 208, Subslot = 4, Slots = 16;   // 16 ms in flight: rides out scheduler hiccups
+    const int PlayMps = 208, Subslot = 4, InFlightMs = 16;   // rides out scheduler hiccups
+    /// <summary>Audio frames in every transfer: eight full packets.</summary>
+    public const int FramesPerTransfer = PlayMps / (Channels * Subslot) * IsochPipe.MicroframesPerMs;
 
-    /// <summary>Fills interleaved float frames (4 channels, -1..1) for the next millisecond.</summary>
+    /// <summary>Transfers in flight at a sample rate.</summary>
+    public static int SlotsFor(int rate) => Math.Max(4, (InFlightMs * rate / 1000 + FramesPerTransfer - 1) / FramesPerTransfer);
+
+    /// <summary>Fills interleaved float frames (4 channels, -1..1) for the next transfer.</summary>
     public delegate void Source(Span<float> interleaved, int frames);
 
     readonly WinUsbDevice _dev;
@@ -32,18 +37,19 @@ public sealed class UsbPlayback : IDisposable
 
     public int Rate => _rate;
     /// <summary>Frames between handing samples to the stream and the card playing them (the transfers in flight).</summary>
-    public static int LatencyFrames(int rate) => Slots * rate / 1000;
+    public static int LatencyFrames(int rate) => SlotsFor(rate) * FramesPerTransfer;
     /// <summary>Sample rate the card actually consumes, from its feedback endpoint.</summary>
     public double MeasuredRate { get; private set; }
     public long Errors { get; private set; }
     /// <summary>Times this thread came back too late to keep the card's queue filled.</summary>
     public long Late { get; private set; }
     public bool Running => _thread.IsAlive && !_stop;
-    public event Action<Exception>? Failed;
+    readonly Action<Exception> _failed;
 
-    public UsbPlayback(WinUsbDevice dev, int rate, Source source, Action<string> log)
+    /// <param name="failed">called on the streaming thread when playback ends by itself; given here because the thread starts at once</param>
+    public UsbPlayback(WinUsbDevice dev, int rate, Source source, Action<string> log, Action<Exception> failed)
     {
-        _dev = dev; _rate = rate; _source = source; _log = log; MeasuredRate = rate;
+        _dev = dev; _rate = rate; _source = source; _log = log; _failed = failed; MeasuredRate = rate;
         _thread = new Thread(Run) { IsBackground = true, Name = "iD14 playback", Priority = ThreadPriority.Highest };
         _thread.Start();
     }
@@ -56,22 +62,22 @@ public sealed class UsbPlayback : IDisposable
         {
             play = _play = _dev.Associated(PlayIfIndex);
             UsbStreams.Ensure(_dev, PlayIfIndex, 1);
-            _pipe = new IsochPipe(play, PlayEp, PlayMps, 1, Slots);
+            double nominalPerMs = _rate / 1000.0, perMs = nominalPerMs;
+            if (!FullFramePacer.Fits(nominalPerMs, FramesPerTransfer)) throw new NotSupportedException($"{_rate} Hz does not fit the playback endpoint");
+            IsochPipe.Require(play, 1, PlayEp, PlayMps, 1);
+            int slots = SlotsFor(_rate);
+            _pipe = new IsochPipe(play, PlayEp, PlayMps, 1, slots);
             _fb = new IsochPipe(play, FbEp, 4, 4, 4, packetsPerMs: 1);
             for (int i = 0; i < _fb.Slots; i++) _fb.Submit(i);
 
-            double nominalPerMs = _rate / 1000.0, perMs = nominalPerMs, acc = 0;
-            int maxFrames = (int)Math.Ceiling(nominalPerMs * 1.02) + 1;
-            var buf = new float[maxFrames * Channels];
+            var pacer = new FullFramePacer(FramesPerTransfer);
+            var buf = new float[FramesPerTransfer * Channels];
 
-            int Fill(int slot)
+            void Fill(int slot)
             {
-                acc += perMs;
-                int frames = Math.Min((int)acc, maxFrames);
-                acc -= frames;
-                var span = buf.AsSpan(0, frames * Channels);
+                var span = buf.AsSpan();
                 span.Clear();
-                try { _source(span, frames); } catch { span.Clear(); }
+                try { _source(span, FramesPerTransfer); } catch { span.Clear(); }
                 var dst = _pipe!.SlotBuffer(slot);
                 for (int i = 0; i < span.Length; i++)
                 {
@@ -79,11 +85,19 @@ public sealed class UsbPlayback : IDisposable
                     int v = x >= 1f ? 8388607 : x <= -1f ? -8388608 : (int)(x * 8388607f);
                     BinaryPrimitives.WriteInt32LittleEndian(dst.Slice(i * Subslot), v << 8);
                 }
-                return frames * Channels * Subslot;
             }
 
-            uint frame = _pipe.CurrentFrame() + 4;
-            for (int i = 0; i < Slots; i++) { int n = Fill(i); _pipe.SubmitAtFrame(i, n, ref frame); }
+            // the frame is chosen after the samples are ready, as close to the submit as possible
+            void Send(int slot)
+            {
+                uint at = pacer.Next(_pipe!.CurrentFrame(), perMs, out bool late);
+                if (late) Late++;
+                _pipe.SubmitAtFrame(slot, at);
+            }
+
+            // all audio first: the very first fill is slow (code still being compiled)
+            for (int i = 0; i < slots; i++) Fill(i);
+            for (int i = 0; i < slots; i++) Send(i);
             _log($"playback streaming at {_rate} Hz");
 
             int consecutiveErrors = 0;
@@ -97,7 +111,6 @@ public sealed class UsbPlayback : IDisposable
                 // after sleep / modern standby the card stops sending feedback and the stream turns
                 // choppy without failing outright: restart the streams instead of limping on
                 long tick = Environment.TickCount64;
-                long gap = tick - lastLoop;
                 if (tick - lastLoop > 3000) throw new TimeoutException($"playback stalled for {(tick - lastLoop) / 1000} s (system sleep?)");
                 lastLoop = tick;
                 if (tick - lastFbTick > 2000) throw new TimeoutException("the card stopped sending clock feedback");
@@ -108,20 +121,10 @@ public sealed class UsbPlayback : IDisposable
                     if (err is 995 or 22 or 1167 or 433 or 6) throw new UsbTransferException(err, 0, 0, PlayEp, 0);
                     if (Errors <= 5 || Errors % 1000 == 0) _log($"playback transfer failed: error {err} (total {Errors})");
                     if (++consecutiveErrors > 200) throw new UsbTransferException(err, 0, 0, PlayEp, 0);
-                    // fell behind the bus (or the host dropped a frame): reschedule from just ahead of now
-                    uint now = _pipe.CurrentFrame();
-                    if ((int)(frame - now) < 2) frame = now + 3;
                 }
                 else consecutiveErrors = 0;
-                // this thread was held up for most of the queue: the next frame may already have passed.
-                // Catch up before filling, or a whole queue of audio is sent to the past and lost.
-                if (gap >= Slots / 2)
-                {
-                    uint now = _pipe.CurrentFrame();
-                    if ((int)(frame - now) < 2) { frame = now + 3; Late++; }
-                }
-                int bytes = Fill(slot);
-                _pipe.SubmitAtFrame(slot, bytes, ref frame);
+                Fill(slot);
+                Send(slot);   // skips ahead by itself when this thread was held up
 
                 // feedback: 16.16 frames per microframe, the card's own clock
                 int fs = _fb.TryWaitOldest(0, out _, out int fbErr);
@@ -156,7 +159,7 @@ public sealed class UsbPlayback : IDisposable
         catch (Exception e) when (!_stop)
         {
             _log("playback stopped: " + e.Message);
-            Failed?.Invoke(e);
+            _failed(e);
         }
         catch (Exception) { /* stopping: aborted transfers end here */ }
         finally

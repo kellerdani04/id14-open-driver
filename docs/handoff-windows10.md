@@ -49,6 +49,7 @@ MI_04 HID (appears as a mouse: the iD button's ScrollControl mode).
 - **Mic 2** was digitally silent on the recording endpoint while its mixer meter moved. It came back
   later and then worked for days. Most likely a power cycle cured it; not proven. Check whether the
   original driver sends an initialisation that would prevent it.
+- **Superseded, see "The crash up to 0.3.0" in `roadmap.md`:** the crash below is in 0.2.2 and 0.3.0 as well.
 - **Version 0.2.2 (current release)** ran for ten days with no unexpected restart in the event log.
 - **Version 0.2.3 (never released)** was followed by four unexpected restarts within 90 minutes, two
   recorded as bug check 0x139 (first parameter 0xA). It changed two things: recording reads scheduled
@@ -72,7 +73,8 @@ MI_04 HID (appears as a mouse: the iD button's ScrollControl mode).
 6. Decode with a filter such as `usb.idVendor == 0x2708 || usb.setup.bRequest` and tabulate entity,
    selector, channel, data and meaning. Repeat every action once to confirm it.
 7. Write the result to `docs/protocol.md`. Implementing it comes afterwards, step by step, tested on a
-   machine the user agrees to use, without changing the output path that worked in 0.2.2.
+   machine the user agrees to use, not with the output path of 0.2.2: it crashes
+   Windows at 48 kHz (see `roadmap.md`).
 
 ## Status on the Windows 10 PC, 2026-12-30
 
