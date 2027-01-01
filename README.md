@@ -7,6 +7,13 @@ do not work reliably.
 > **Unofficial.** Not made, endorsed or supported by Audient. "Audient" and "iD14" are trademarks
 > of Audient Ltd. Use at your own risk.
 
+> [!CAUTION]
+> **Do not install any released version, or 0.3.0 built from this branch: they can crash Windows** (blue screen, bug
+> check 0x139 in `USBXHCI.SYS`) while the iD14 is connected. If one is installed, unplug the iD14, uninstall
+> *iD14 Open Driver* in Settings → Apps, and use Audient's original software. A fix is on the branch
+> [`fix/winusb-isoch-crash`](https://github.com/kellerdani04/id14-open-driver/tree/fix/winusb-isoch-crash) but has not
+> been tested on a card yet: [cause and status](https://github.com/kellerdani04/id14-open-driver/blob/fix/winusb-isoch-crash/docs/roadmap.md#the-crash-up-to-030).
+
 *Magyar összefoglaló lent: [Magyarul](#magyarul).*
 
 ![Setup wizard](docs/setup-1.png)
@@ -51,7 +58,8 @@ drivers entirely:
 **New in 0.3.0 and not tried on a card yet:** headphone level and mute, output routing, cue solo, iD button modes,
 +10 dB boost, ADAT / S/PDIF, external talkback microphone, and a mono mix of both mics for recording apps. The card's
 requests were captured from the original software ([docs/protocol.md](docs/protocol.md)); `tools/ProtocolTest` checks
-that the program writes the same bytes. **0.2.2 is the last version tested on a card**: go back to it if this one fails.
+that the program writes the same bytes. Do not go back to 0.2.2
+if this one fails: it has the same crash. Use the original software instead.
 
 0.2.2 was tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
 
@@ -69,6 +77,8 @@ that the program writes the same bytes. **0.2.2 is the last version tested on a 
 The uninstaller's driver removal has not been exercised end to end yet.
 
 ## Install
+
+**Not recommended at the moment, see the warning at the top.** The steps are kept for a fixed version.
 
 1. Download `iD14-OpenDriver-Setup-<version>.exe` from
    [Releases](https://github.com/kellerdani04/id14-open-driver/releases) and run it (needs
@@ -143,7 +153,12 @@ Nyílt, felhasználói módban futó Windows-illesztő és keverő az **Audient 
 hangkártyához, azokra a gépekre, ahol a gyári és a Windows beépített illesztője nem működik
 megbízhatóan. Nem hivatalos, az Audienthez nincs köze.
 
-**Telepítés:** töltsd le a `iD14-OpenDriver-Setup-<verzió>.exe` fájlt a
+> **Figyelem: egyik kiadott verziót se telepítsd, és a 0.3.0-t se, mert összeomlaszthatják a Windowst** (kék halál,
+> 0x139), amíg az iD14 csatlakoztatva van. Ha már telepítetted, húzd ki a kártyát, távolítsd el az *iD14 Open Driver*
+> programot (Beállítások → Alkalmazások), és használd az Audient eredeti szoftverét. A javítás a
+> `fix/winusb-isoch-crash` ágon van, de kártyával még nincs kipróbálva.
+
+**Telepítés (majd a javított verzióhoz):** töltsd le a `iD14-OpenDriver-Setup-<verzió>.exe` fájlt a
 [Releases](https://github.com/kellerdani04/id14-open-driver/releases) oldalról, és futtasd. A
 Windows hangjához telepítsd az ingyenes [VB-Audio Virtual Cable](https://vb-audio.com/Cable/)
 programot, és állítsd be kimenetnek a **CABLE Input (VB-Audio Virtual Cable)** eszközt. Utána húzd
@@ -155,7 +170,8 @@ frekvencia, órajel, szintmérők, a Windows hangja és hangereje, **ASIO** (a D
 „iD14 Open Driver” eszközt: 10 bemenet, 4 kimenet), és felvétel a Windowsba a VB-Audio Hi-Fi Cable
 eszközön keresztül. **Új a 0.3.0 tesztverzióban, kártyán még nincs kipróbálva:** fejhallgató hangereje és
 némítása, kimenetek útválasztása, cue solo, iD gomb módok, +10 dB, ADAT / S/PDIF, külső talkback
-mikrofon, és a két mikrofon monó felvétele. Az utolsó kipróbált verzió a 0.2.2: abban a Mic 2 felvételi
+mikrofon, és a két mikrofon monó felvétele. A 0.2.2-re se térj vissza: abban is benne van az
+összeomlás, és a Mic 2 felvételi
 csatornája néma volt.
 
 **Eltávolítás:** Beállítások → Alkalmazások → *iD14 Open Driver*. Előtte húzd ki a kártyát.
