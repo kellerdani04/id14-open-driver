@@ -90,7 +90,17 @@ MkII and **must not** be used here.
 - **Optical clock without a signal:** the app shows it as chosen, but no selector write is sent.
 - Muting a channel writes "off" to all four of its cells.
 
+## Knob and buttons on the card [C]
+
+The card acts on its own; the PC only sees the changed values when it polls. Nothing arrives on the HID endpoint
+with the iD button set to Mono.
+
+- Turning the knob moves the selected output's level. Speakers: 0x36 / 0x12, in steps of 2 dB or more near the
+  bottom, from 0x8000 (off) upwards.
+- Pressing the knob mutes the selected output. Speakers: 0x36 / 0x04 switches.
+- The iD button switches the selector it was given (0x36 / 0x10). Mono: 0x36 / 0x00 switches on each press.
+
 ## Still to be captured
 
-The knob and the buttons on the card (speaker/headphone level, iD button and its HID reports), DAW THRU, the
+The knob with the headphones selected (level and mute), the HID reports in ScrollControl mode, DAW THRU, the
 optical clock with a real signal, and plug-in.

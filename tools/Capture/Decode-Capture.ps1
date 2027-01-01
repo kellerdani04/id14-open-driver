@@ -5,11 +5,12 @@ Decodes the iD14's control requests and button/knob reports from a USBPcap captu
   .\Decode-Capture.ps1 capture.pcapng -Device 7          device address given by hand
   .\Decode-Capture.ps1 capture.pcapng -OutFile out.tsv
   .\Decode-Capture.ps1 capture.pcapng -WritesOnly -From 30    writes and button reports after second 30
+  .\Decode-Capture.ps1 capture.pcapng -ChangesOnly            the same, plus every polled value that changed
 
 Only packets of the iD14 are read; other devices are skipped. Audio is counted, never written out.
 Runs on Windows PowerShell 5.1, nothing to install.
 #>
-param([Parameter(Mandatory)][string]$Path, [int]$Device = -1, [string]$OutFile, [switch]$IncludeMeters, [double]$From = 0, [switch]$WritesOnly)
+param([Parameter(Mandatory)][string]$Path, [int]$Device = -1, [string]$OutFile, [switch]$IncludeMeters, [double]$From = 0, [switch]$WritesOnly, [switch]$ChangesOnly)
 $ErrorActionPreference = 'Stop'
 if (-not ('ID14Capture.Decoder' -as [type])) {
 Add-Type -TypeDefinition @'
@@ -130,6 +131,20 @@ public class Decoder {
       }
     }
   }
+  // writes and reports; with changes also reads whose value differs from the previous read of the same control
+  public List<Row> Pick(double from, bool writes, bool changes) {
+    var res = new List<Row>(); var last = new Dictionary<string, string>();
+    foreach (var r in Rows) {
+      bool keep = (!writes && !changes) || r.Kind != "class" && (r.Kind != "standard" || (r.Meaning ?? "").StartsWith("SET")) || r.Request.StartsWith("SET");
+      if (changes && r.Kind == "class" && r.Request == "GET_CUR" && !string.IsNullOrEmpty(r.Data)) {
+        string k = r.Entity + r.Selector + r.Channel, old;
+        if (last.TryGetValue(k, out old) && old != r.Data) keep = true;
+        last[k] = r.Data;
+      }
+      if (keep && r.Time >= from) res.Add(r);
+    }
+    return res;
+  }
   static bool AnyNonZero(byte[] b, int o, int n) { for (int i = 0; i < n; i++) if (b[o + i] != 0) return true; return false; }
   static bool IsMeter(byte[] s) { return s[0] == 0xa1 && s[1] == 3 && s[5] == 0x3c; }
   static string St(uint s) { return s == 0 ? "ok" : s == 0xc0000004 ? "STALL" : "error " + s.ToString("x8"); }
@@ -162,7 +177,7 @@ public class Decoder {
     int ent = s[5], sel = s[3], ch = s[2]; bool cur = s[1] == 1;
     string db = cur ? Db(b, o, n) : "", num = cur ? Num(b, o, n) : "";
     switch (ent) {
-      case 0x0a: return "output unit, channel " + ch + "?" + db + num;
+      case 0x0a: return (ch == 3 || ch == 4 ? "headphone " : "output unit ") + (sel == 1 ? "mute" : sel == 2 ? "level" : "UNKNOWN selector") + ", channel " + ch + db + num;
       case 0x0b: return (sel == 0x0d ? "phase" : sel == 0x0b ? "input gain?" : "input unit") + ", input " + ch + db + num;
       case 0x0c: return "bus master " + (ch >= 1 && ch <= 4 ? new[] { "Main L", "Main R", "Cue L", "Cue R" }[ch - 1] : ch.ToString()) + db;
       case 0x28: return "clock selector" + num;
@@ -171,7 +186,7 @@ public class Decoder {
       case 0x36: string name;
         switch (sel) { case 0: name = "mono"; break; case 1: name = "mono mode"; break; case 3: name = "polarity"; break; case 4: name = "cut"; break;
           case 5: name = "dim"; break; case 6: name = "dim level"; break; case 7: name = "talkback"; break; case 8: name = "talkback source"; break;
-          case 0x12: name = "speaker volume"; break; default: name = "UNKNOWN selector"; break; }
+          case 0x10: name = "iD button target"; db = ""; break; case 0x12: name = "speaker volume"; break; case 0x15: name = "cue solo"; break; default: name = "UNKNOWN selector"; break; }
         return "monitor " + name + db + num;
       case 0x3c:
         if (s[1] == 3) return "meters";
@@ -193,7 +208,7 @@ public class Decoder {
 $dec = New-Object ID14Capture.Decoder
 $dec.IncludeMeters = [bool]$IncludeMeters
 $dec.Run((Resolve-Path -LiteralPath $Path).ProviderPath, $Device)
-$rows = $dec.Rows | Where-Object { $_.Time -ge $From -and (-not $WritesOnly -or $_.Request -like 'SET*' -or $_.Kind -in 'REPORT', 'VENDOR' -or $_.Meaning -like 'SET*') } | Select-Object @{n='Time';e={$_.Time.ToString('0.000',[Globalization.CultureInfo]::InvariantCulture)}},Kind,Request,Entity,Selector,Channel,Length,Data,Meaning,Status
+$rows = $dec.Pick($From, $WritesOnly, $ChangesOnly) | Select-Object @{n='Time';e={$_.Time.ToString('0.000',[Globalization.CultureInfo]::InvariantCulture)}},Kind,Request,Entity,Selector,Channel,Length,Data,Meaning,Status
 if ($OutFile) { $rows | ConvertTo-Csv -NoTypeInformation -Delimiter "`t" | Set-Content -Encoding utf8 -LiteralPath $OutFile } else { $rows }
 $iso = ($dec.IsoPackets.GetEnumerator() | ForEach-Object { 'ep {0:x2}: {1}' -f $_.Key, $_.Value }) -join ', '
 Write-Host "started $([DateTimeOffset]::FromUnixTimeMilliseconds([long]($dec.Start * 1000)).LocalDateTime.ToString('HH:mm:ss'))  device $($dec.Device): $($dec.Rows.Count) rows; $($dec.Meters) meter reads hidden; audio packets not decoded: $(if($iso){$iso}else{'none'}); $($dec.OtherPackets) packets of other devices skipped"

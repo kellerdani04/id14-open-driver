@@ -24,7 +24,7 @@ tried on a PC the user agrees to use.
 | +10 dB boost | yes, no longer depends on GET_RANGE | |
 | Optical format | yes | |
 | Optical clock | pin 3 for ADAT, pin 2 for S/PDIF (from the descriptor) | needs a real optical signal |
-| iD button modes | yes | what the button reports; whether the PC has to react |
+| iD button modes | yes; the card switches by itself, the program follows by polling | ScrollControl not captured |
 | Pan law | now linear like the original (-6 dB in the centre, was -3 dB) | |
 | External talkback microphone | no: the original plays a Windows input into DAW 4 | |
 | Requests at plug-in | the original writes nothing while it runs | capture of a plug-in |
