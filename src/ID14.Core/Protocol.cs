@@ -31,6 +31,8 @@ public static class Protocol
 
     /// <summary>Talkback source value for "none"; otherwise it is the router code of the input.</summary>
     public const byte TalkbackNone = 0xff;
+    /// <summary>Mixer input (DAW 4) into which an external talkback microphone is played.</summary>
+    public const int ExternalTalkback = 3;
     /// <summary>Output unit channels of the headphones.</summary>
     public const byte PhonesL = 3, PhonesR = 4;
 

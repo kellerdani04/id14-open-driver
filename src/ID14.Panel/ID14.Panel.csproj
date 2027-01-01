@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ID14.Core\ID14.Core.csproj" />
+    <!-- only to list the recording devices; same version as the service, the two share one folder -->
+    <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
   </ItemGroup>
 
   <PropertyGroup>

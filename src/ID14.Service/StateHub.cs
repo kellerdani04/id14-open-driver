@@ -17,6 +17,7 @@ public sealed class StateHub : BackgroundService
     readonly Timer _saveTimer;
     readonly SystemAudioBridge _bridge;
     readonly RecordBridge _record;
+    readonly TalkbackBridge _talkback;
     UsbPlayback? _play;
     UsbCapture? _cap;
     AsioLink? _asio;
@@ -31,7 +32,9 @@ public sealed class StateHub : BackgroundService
         _state = MixerState.Load(StatePath);
         _saveTimer = new Timer(_ => Save(), null, Timeout.Infinite, Timeout.Infinite);
         _bridge = new SystemAudioBridge(log);
-        _record = new RecordBridge(log);
+        _record = new RecordBridge(log) { Mono = _state.System.Record == RecordMode.Mono };
+        _talkback = new TalkbackBridge(log);
+        _talkback.Update(_state);
         try
         {
             _asio = new AsioLink(m => _log.LogInformation("{msg}", m));
@@ -61,6 +64,8 @@ public sealed class StateHub : BackgroundService
     public void Replace(MixerState s, object? origin = null)
     {
         lock (_lock) _state = s;
+        _record.Mono = s.System.Record == RecordMode.Mono;
+        _talkback.Update(s);
         _ctl?.StateChanged();
         _saveTimer.Change(1000, Timeout.Infinite);
         Changed?.Invoke(origin);
@@ -100,8 +105,9 @@ public sealed class StateHub : BackgroundService
             catch (Exception e) { capOk = false; _log.LogWarning("recording unavailable: {msg}", e.Message); }
             _usb = usb;
             _bridge.Attach(rate);
+            _talkback.Attach(rate);
             var asio = _asio;
-            var p = new UsbPlayback(usb, rate, (dst, frames) => { _bridge.Fill(dst, frames); asio?.MixOutput(dst, frames); },
+            var p = new UsbPlayback(usb, rate, (dst, frames) => { _bridge.Fill(dst, frames); asio?.MixOutput(dst, frames); _talkback.Fill(dst, frames); },
                 m => _log.LogInformation("{msg}", m));
             p.Failed += _ => _ctl.StreamFailed();
             _play = p;
@@ -121,6 +127,7 @@ public sealed class StateHub : BackgroundService
             _usb = null;
             _bridge.Detach();
             _record.Detach();
+            _talkback.Detach();
             _asio?.Detach();
             _log.LogInformation("audio streams stopped");
         };
@@ -138,7 +145,7 @@ public sealed class StateHub : BackgroundService
             for (int i = 0; i < m.Length; i++) m[i] = raw[Protocol.HwMixerInput(i) * 2];
             h(m);
         };
-        stop.Register(() => { _ctl.Dispose(); _bridge.Dispose(); _record.Dispose(); _asio?.Dispose(); Save(); });
+        stop.Register(() => { _ctl.Dispose(); _bridge.Dispose(); _record.Dispose(); _talkback.Dispose(); _asio?.Dispose(); Save(); });
         return Task.CompletedTask;
     }
 }

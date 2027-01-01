@@ -53,6 +53,14 @@ public static class StateCompiler
 
             // cue mix: send level and pan; a talkback channel only speaks while talkback is pressed
             bool cueSilent = ctl.Cue.FaderDb <= MixerState.MinDb || (talkback && !s.Monitor.Talkback);
+            if (talkback && i == Protocol.ExternalTalkback)
+            {
+                // the external microphone: -6 dB to each side like the original, whatever DAW 4's own send is
+                double? tb = s.Monitor.Talkback ? Gain(0, 0.5) : null;
+                Level(Protocol.EntMixer, 0x01, cell + 2, tb);
+                Level(Protocol.EntMixer, 0x01, cell + 3, tb);
+                continue;
+            }
             var (cl, cr) = cueSilent ? ((double?)null, (double?)null) : Pan(ctl.Cue.FaderDb, own.Cue.Pan);
             Level(Protocol.EntMixer, 0x01, cell + 2, cl);
             Level(Protocol.EntMixer, 0x01, cell + 3, cr);

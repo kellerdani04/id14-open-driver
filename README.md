@@ -46,23 +46,24 @@ drivers entirely:
   strips with cue sends, link, solo/cut, phase, tape labels, the monitor section, system settings,
   presets and keyboard shortcuts. It lives in the notification area.
 
-## Status (0.2.2)
+## Status (0.3.0, test version)
 
-**In the source, not released and not tried on a card yet:** headphone level and mute, output routing, cue solo,
-iD button modes, +10 dB boost, ADAT / S/PDIF. Their requests were captured from the original software
-([docs/protocol.md](docs/protocol.md)); `tools/ProtocolTest` checks that the program writes the same bytes.
+**New in 0.3.0 and not tried on a card yet:** headphone level and mute, output routing, cue solo, iD button modes,
++10 dB boost, ADAT / S/PDIF, external talkback microphone, and a mono mix of both mics for recording apps. The card's
+requests were captured from the original software ([docs/protocol.md](docs/protocol.md)); `tools/ProtocolTest` checks
+that the program writes the same bytes. **0.2.2 is the last version tested on a card**: go back to it if this one fails.
 
-Tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
+0.2.2 was tested on one machine: iD14 MkI firmware 1.11, Windows 11 (build 26100) with Memory Integrity on.
 
-| Works | Not yet |
+| Works in 0.2.2 | Not yet |
 | --- | --- |
-| Driver binding, card stays connected | Mic 2 is silent on the recording path (fine in the mixer) |
-| Mixer: 4 DAW + 2 mic/line + 8 optical inputs into main and cue mixes | Cue master / headphone routing (unverified) |
+| Driver binding, card stays connected | Mic 2 was silent on the recording path in 0.2.2 (fine in the mixer); 0.3.0 may cure it |
+| Mixer: 4 DAW + 2 mic/line + 8 optical inputs into main and cue mixes | ScrollControl mode of the iD button: the card's reports are not read |
 | ASIO: 10 in / 4 out, tested with the included test host | Testing in real DAWs |
-| Recording into Windows via a VB-Audio cable | |
-| Monitor: speaker level (follows the front knob), cut, dim, mono, mono + polarity, talkback | Headphone level, iD-button modes |
-| Sample rate 44.1 / 48 / 88.2 / 96 kHz, clock source, phase per input | Output routing |
-| Meters | +10 dB boost, optical format |
+| Recording into Windows via a VB-Audio cable | Optical clock with a real signal |
+| Monitor: speaker level (follows the front knob), cut, dim, mono, mono + polarity, talkback | |
+| Sample rate 44.1 / 48 / 88.2 / 96 kHz, clock source, phase per input | |
+| Meters | |
 | Windows sound → iD14 (via VB-CABLE), Windows volume and mute | Other models (MkII, iD4, iD24) |
 
 The uninstaller's driver removal has not been exercised end to end yet.
@@ -102,6 +103,7 @@ DLLs.
 ```powershell
 dotnet build src\ID14.slnx          # everything
 .\build-installer.ps1               # out\iD14-OpenDriver-Setup-<version>.exe
+.\build-installer.ps1 -AsioFrom DIR # the same without Visual Studio, with ready-made ASIO DLLs
 ```
 
 Projects: `ID14.Core` (USB, protocol, mixer model, streaming), `ID14.Service`, `ID14.Panel`,
@@ -151,7 +153,9 @@ ki és dugd vissza a kártyát. A Windows kimenete mindig a **CABLE Input** legy
 **Ami működik:** a kártya stabilan csatlakozik, a teljes keverő, a monitor szekció, mintavételi
 frekvencia, órajel, szintmérők, a Windows hangja és hangereje, **ASIO** (a DAW-ban válaszd az
 „iD14 Open Driver” eszközt: 10 bemenet, 4 kimenet), és felvétel a Windowsba a VB-Audio Hi-Fi Cable
-eszközön keresztül. **Ami még nincs:** a Mic 2 felvételi csatornája néma, fejhallgató/CUE Master,
-iD gomb módok.
+eszközön keresztül. **Új a 0.3.0 tesztverzióban, kártyán még nincs kipróbálva:** fejhallgató hangereje és
+némítása, kimenetek útválasztása, cue solo, iD gomb módok, +10 dB, ADAT / S/PDIF, külső talkback
+mikrofon, és a két mikrofon monó felvétele. Az utolsó kipróbált verzió a 0.2.2: abban a Mic 2 felvételi
+csatornája néma volt.
 
 **Eltávolítás:** Beállítások → Alkalmazások → *iD14 Open Driver*. Előtte húzd ki a kártyát.

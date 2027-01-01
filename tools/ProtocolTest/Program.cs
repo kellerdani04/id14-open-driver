@@ -63,6 +63,20 @@ Check("sample rate 96 kHz", 0x29, 0x01, 0, "00770100", s => s.System.SampleRate 
 Check("sample rate 48 kHz", 0x29, 0x01, 0, "80BB0000", s => { });
 Check("clock internal", 0x28, 0x01, 0, "01", s => { });
 
+// external talkback: DAW 4 leaves the main mix and goes to both cue sides at -6 dB, only while talkback is on
+void External(string what, int input, int output, string hex, bool on) =>
+    Check("external talkback " + what, 0x3c, 0x01, (byte)(Protocol.HwMixerInput(input) * Protocol.MixerOutputs + output), hex, s =>
+    {
+        s.Monitor.TalkbackInput = Protocol.ExternalTalkback; s.Monitor.Talkback = on;
+        s.Inputs[2].Main.FaderDb = s.Inputs[3].Main.FaderDb = 0;      // linked pair, as in the default state
+    });
+Check("external talkback source", 0x36, 0x08, 0, "03", s => s.Monitor.TalkbackInput = Protocol.ExternalTalkback);
+External("on: cue L", 3, 2, "FBF9", true);
+External("on: cue R", 3, 3, "FBF9", true);
+External("on: not in main R", 3, 1, "0080", true);
+External("off: cue L silent", 3, 2, "0080", false);
+External("leaves DAW 3 in main L", 2, 0, "0000", true);
+
 // not captured: follows from the card's descriptors (pin 2 = S/PDIF, pin 3 = ADAT; router code = input index)
 Check("clock S/PDIF [descriptor]", 0x28, 0x01, 0, "02", s => s.System.Clock = ClockSource.Optical);
 Check("clock ADAT [descriptor]", 0x28, 0x01, 0, "03", s => { s.System.Clock = ClockSource.Optical; s.System.Optical = OpticalFormat.Adat; });
@@ -79,6 +93,27 @@ moved.System.Optical = OpticalFormat.Adat;
 bool kept = MixerState.FromJson(moved.ToJson()).System.Optical == OpticalFormat.Adat;
 if (!kept) failed++;
 Console.WriteLine($"{(kept ? "ok  " : "FAIL")} a chosen optical format is kept");
+
+// recording into Windows
+void Mono(string what, int channels, float[] input, float[] expected)
+{
+    RecordMix.ToMono(input, channels);
+    bool ok = input.Zip(expected).All(p => Math.Abs(p.First - p.Second) < 1e-6);
+    if (!ok) failed++;
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} mono mix: {what}{(ok ? "" : $": got {string.Join(" ", input)}")}");
+}
+Mono("Mic 1 alone keeps its level", 2, new[] { 0.5f, 0f, -0.25f, 0f }, new[] { 0.5f, 0.5f, -0.25f, -0.25f });
+Mono("Mic 2 alone is on both sides", 2, new[] { 0f, 0.5f }, new[] { 0.5f, 0.5f });
+Mono("both are summed", 2, new[] { 0.25f, 0.5f }, new[] { 0.75f, 0.75f });
+Mono("the sum stays within full scale", 2, new[] { 0.9f, 0.9f, -0.9f, -0.9f }, new[] { 1f, 1f, -1f, -1f });
+Mono("other channels are untouched", 4, new[] { 0.1f, 0.2f, 0.3f, 0.4f, 0f, 0f, 0.5f, 0.6f }, new[] { 0.3f, 0.3f, 0.3f, 0.4f, 0f, 0f, 0.5f, 0.6f });
+Mono("a one-channel cable is left alone", 1, new[] { 0.1f, 0.2f }, new[] { 0.1f, 0.2f });
+var recording = new MixerState(); recording.System.Record = RecordMode.Mono;
+bool recOk = new MixerState().System.Record == RecordMode.Stereo
+    && MixerState.FromJson(recording.ToJson()).System.Record == RecordMode.Mono
+    && new MixerState().WithSystem(recording.System).System.Record == RecordMode.Mono;   // loading a preset keeps it
+if (!recOk) failed++;
+Console.WriteLine($"{(recOk ? "ok  " : "FAIL")} recording mode: stereo by default, saved, kept when a preset is loaded");
 
 Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
 return failed == 0 ? 0 : 1;

@@ -9,7 +9,8 @@ namespace ID14.Service;
 /// Carries the iD14's inputs into Windows. The card's capture stream goes through an asynchronous
 /// resampler and is played into the render side of a second virtual audio cable (one that is not
 /// the system-sound cable); Windows apps then record from that cable's other end. Inputs map in
-/// order onto the cable's channels: a stereo cable gets Mic 1 on the left and Mic 2 on the right.
+/// order onto the cable's channels: a stereo cable gets Mic 1 on the left and Mic 2 on the right,
+/// or both microphones on both sides while <see cref="Mono"/> is set.
 /// Without such a cable the card is still recorded (diagnostics), the audio just goes nowhere.
 /// </summary>
 public sealed class RecordBridge : IDisposable
@@ -24,6 +25,10 @@ public sealed class RecordBridge : IDisposable
     volatile AsyncResampler? _rs;
     WaveFormat? _fmt;          // the cable's format while it plays
     int _inRate;               // card capture rate, 0 = not capturing
+    volatile bool _mono;
+
+    /// <summary>Mix Mic 1 and Mic 2 onto both channels; can change while recording.</summary>
+    public bool Mono { get => _mono; set => _mono = value; }
 
     public RecordBridge(ILogger log)
     {
@@ -95,6 +100,7 @@ public sealed class RecordBridge : IDisposable
             span.Clear();
             if (rs == null) return count;
             rs.Read(span, fmt.Channels, count / fmt.Channels);
+            if (owner._mono) RecordMix.ToMono(span, fmt.Channels);
             return count;
         }
     }

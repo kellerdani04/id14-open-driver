@@ -51,7 +51,7 @@ public sealed class MonitorState
     public bool Polarity { get; set; }
     public MonoMode MonoMode { get; set; } = MonoMode.PhantomCentre;
     public bool Talkback { get; set; }
-    /// <summary>Mixer input used for talkback (4 = Mic 1 .. 13 = Optical 8), null = none.</summary>
+    /// <summary>Mixer input used for talkback (4 = Mic 1 .. 13 = Optical 8, 3 = a Windows microphone played into DAW 4), null = none.</summary>
     public int? TalkbackInput { get; set; }
     public IdButtonMode IdButton { get; set; } = IdButtonMode.ScrollControl;
 }
@@ -61,6 +61,11 @@ public sealed class SystemSettings
     public int SampleRate { get; set; } = 48000;
     public ClockSource Clock { get; set; } = ClockSource.Internal;
     public OpticalFormat Optical { get; set; } = OpticalFormat.Spdif;
+    /// <summary>Mic 1 / Mic 2 in ordinary recording apps: left / right, or mixed onto both sides.</summary>
+    public RecordMode Record { get; set; } = RecordMode.Stereo;
+    /// <summary>Windows recording device for external talkback: endpoint ID, and its name for display.</summary>
+    public string? TalkbackMicId { get; set; }
+    public string? TalkbackMicName { get; set; }
     public static readonly int[] Rates = { 44100, 48000, 88200, 96000 };
 }
 
@@ -130,14 +135,16 @@ public sealed class MixerState
     /// <summary>The channel whose level / cut / solo controls a strip (the left one of a linked pair).</summary>
     public InputChannel Owner(int input) => Inputs[PairOf(input) ?? input];
 
+    /// <summary>The external microphone takes DAW 4 alone: DAW 3 keeps playing even when the two are linked.</summary>
     public bool IsTalkback(int input) => Monitor.TalkbackInput == input
-        || (Monitor.TalkbackInput is int t && PairOf(t) is int p && PairOf(input) == p);
+        || (Monitor.TalkbackInput is int t && t != Protocol.ExternalTalkback && PairOf(t) is int p && PairOf(input) == p);
 
     /// <summary>State without the device-wide settings, for presets.</summary>
     public MixerState WithSystem(SystemSettings sys)
     {
         var c = FromJson(ToJson());
-        c.System = new SystemSettings { SampleRate = sys.SampleRate, Clock = sys.Clock, Optical = sys.Optical };
+        c.System = new SystemSettings { SampleRate = sys.SampleRate, Clock = sys.Clock, Optical = sys.Optical, Record = sys.Record,
+            TalkbackMicId = sys.TalkbackMicId, TalkbackMicName = sys.TalkbackMicName };
         return c;
     }
 

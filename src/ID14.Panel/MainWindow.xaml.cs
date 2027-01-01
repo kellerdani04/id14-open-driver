@@ -277,13 +277,13 @@ public partial class MainWindow : Window
         // cue send: level (combined) and pan (per side)
         col.Children.Add(Label("CUE", 9, Theme.Link));
         var cueRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Height = 40 };
-        var cueLevel = new Knob(34) { Min = -96, Max = 0, Default = 0, Bipolar = false, Tapered = true, Arc = Theme.Link, Margin = new Thickness(1, 0, 1, 0) };
+        var cueLevel = new Knob(34) { Min = -96, Max = 0, Default = 0, Bipolar = false, Tapered = true, Arc = Theme.Link, Margin = new Thickness(1, 0, 1, 0), IsEnabled = !(talkback && input == Protocol.ExternalTalkback) };
         cueLevel.Changed += v => { Ctl().Cue.FaderDb = Math.Round(v, 1); Changed(); };
         Hover.Attach(cueLevel, () => $"{StripName(input, stereo)}  ·  cue send {Taper.Label(Ctl().Cue.FaderDb)} dB");
         cueRow.Children.Add(cueLevel);
         foreach (int s in sides)
         {
-            var cp = new Knob(26) { Min = -1, Max = 1, Default = stereo ? (s == input ? -1 : 1) : 0, Arc = Theme.Link, Margin = new Thickness(1, 4, 1, 4) };
+            var cp = new Knob(26) { Min = -1, Max = 1, Default = stereo ? (s == input ? -1 : 1) : 0, Arc = Theme.Link, Margin = new Thickness(1, 4, 1, 4), IsEnabled = !(talkback && input == Protocol.ExternalTalkback) };
             cp.Changed += v => { _state.Inputs[s].Cue.Pan = Math.Round(v, 2); Changed(); };
             Hover.Attach(cp, () => $"{NameOf(s)}  ·  cue pan {Taper.Pan(_state.Inputs[s].Cue.Pan)}");
             _stripRefresh.Add(() => { if (!cp.Dragging) cp.Value = _state.Inputs[s].Cue.Pan; });
@@ -493,7 +493,7 @@ public partial class MainWindow : Window
             spkIcon.Muted = m.SpeakerMute; phIcon.Muted = m.PhonesMute;
             dim.IsOn = m.Dim; mono.IsOn = m.Mono || m.Polarity; pol.IsOn = m.Polarity; talk.IsOn = m.Talkback;
             talk.IsEnabled = m.TalkbackInput is int;
-            talk.Text = m.TalkbackInput is int ti ? $"TALKBACK  ({NameOf(ti)})" : "TALKBACK";
+            talk.Text = m.TalkbackInput is int ti ? $"TALKBACK  ({(ti == Protocol.ExternalTalkback ? "EXTERNAL" : NameOf(ti))})" : "TALKBACK";
             talk.ToolTip = m.TalkbackInput is int ? "Talk to the cue mix (and the DAW input)" : "Assign a talkback input in the System panel first";
             ToolTipService.SetShowOnDisabled(talk, true);
             idBtn.Content = "Button: " + IdModes.First(x => x.mode == m.IdButton).text;
@@ -567,23 +567,56 @@ public partial class MainWindow : Window
         _refresh.Add(() => optSeg.Select(_state.System.Optical));
         wrap.Children.Add(Card("DIGITAL INPUT", opt));
 
+        // what ordinary Windows apps record
+        var rec = new StackPanel();
+        var recSeg = new Segments<RecordMode>(new[] { (RecordMode.Stereo, "STEREO"), (RecordMode.Mono, "MONO MIX") }, Theme.Analogue, 100);
+        recSeg.Selected += v => { _state.System.Record = v; Changed(); RefreshAll(); };
+        rec.Children.Add(recSeg);
+        rec.Children.Add(new TextBlock { Text = "Stereo: Mic 1 left, Mic 2 right. Mono mix: both mics on both sides, for apps that hear only the left channel. ASIO programs always get every input separately.", Foreground = Theme.Dim, FontSize = 9, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
+        _refresh.Add(() => recSeg.Select(_state.System.Record));
+        wrap.Children.Add(Card("RECORDING INTO WINDOWS", rec));
+
         // talkback assign
         var tb = new StackPanel();
         var tbOptions = new List<(int value, string text)> { (-1, "NONE") };
         for (int i = 4; i < Protocol.MixerInputs; i++) tbOptions.Add((i, ""));
+        tbOptions.Add((Protocol.ExternalTalkback, "EXTERNAL"));
         var tbSeg = new Segments<int>(tbOptions, Theme.Green, 60);
+        var micBtn = FlatButton("", 250);
+        void PickMic()
+        {
+            var menu = new ContextMenu { PlacementTarget = micBtn };
+            foreach (var (id, name) in RecordingDevices())
+            {
+                var mi = new MenuItem { Header = name.Replace("_", "__"), IsChecked = id == _state.System.TalkbackMicId };
+                mi.Click += (_, _) =>
+                {
+                    _state.System.TalkbackMicId = id; _state.System.TalkbackMicName = name;
+                    _state.Monitor.TalkbackInput = Protocol.ExternalTalkback;
+                    Changed(); RebuildStrips(); RefreshAll();
+                };
+                menu.Items.Add(mi);
+            }
+            if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "No microphone found in Windows", IsEnabled = false });
+            menu.IsOpen = true;
+        }
+        micBtn.Click += (_, _) => PickMic();
         tbSeg.Selected += v =>
         {
+            // external needs a microphone first: picking one in the menu switches it on
+            if (v == Protocol.ExternalTalkback && _state.System.TalkbackMicId == null) { RefreshAll(); PickMic(); return; }
             _state.Monitor.TalkbackInput = v < 0 ? null : v;
             if (v < 0) _state.Monitor.Talkback = false;
             Changed(); RebuildStrips(); RefreshAll();
         };
         tb.Children.Add(tbSeg);
-        tb.Children.Add(new TextBlock { Text = "The talkback channel feeds the cue mix only (never the main mix, so no feedback). Mic 2 with a gooseneck mic is a good choice.", Foreground = Theme.Dim, FontSize = 9, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
+        tb.Children.Add(micBtn);
+        tb.Children.Add(new TextBlock { Text = "The talkback channel feeds the cue mix only (never the main mix, so no feedback). Mic 2 with a gooseneck mic is a good choice. External: a Windows microphone, e.g. a webcam, takes the place of DAW 4; set its level in Windows.", Foreground = Theme.Dim, FontSize = 9, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
         _refresh.Add(() =>
         {
             for (int i = 4; i < Protocol.MixerInputs; i++) tbSeg[i].Text = NameOf(i);
             tbSeg.Select(_state.Monitor.TalkbackInput ?? -1);
+            micBtn.Content = "External mic: " + (_state.System.TalkbackMicName ?? "not chosen");
         });
         wrap.Children.Add(Card("TALKBACK ASSIGN", tb, 300));
 
@@ -672,6 +705,20 @@ public partial class MainWindow : Window
         };
         wrap.Children.Add(Card("KEYBOARD AND MOUSE", keys));
         return scroll;
+    }
+
+    /// <summary>Windows microphones, without the cables that carry this program's own sound.</summary>
+    static List<(string id, string name)> RecordingDevices()
+    {
+        var l = new List<(string, string)>();
+        try
+        {
+            using var en = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            foreach (var d in en.EnumerateAudioEndPoints(NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.DeviceState.Active))
+                if (!d.FriendlyName.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase)) l.Add((d.ID, d.FriendlyName));
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException) { }
+        return l;
     }
 
     void RefreshPresets()

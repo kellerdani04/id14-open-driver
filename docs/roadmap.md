@@ -26,7 +26,7 @@ tried on a PC the user agrees to use.
 | Optical clock | pin 3 for ADAT, pin 2 for S/PDIF (from the descriptor) | needs a real optical signal |
 | iD button modes | yes; the card switches by itself, the program follows by polling | ScrollControl not captured |
 | Pan law | now linear like the original (-6 dB in the centre, was -3 dB) | |
-| External talkback microphone | no: the original plays a Windows input into DAW 4 | |
+| External talkback microphone | yes: `TalkbackBridge` plays a Windows input into DAW 4, as the original does; cue at -6 dB | |
 | Requests at plug-in | the original writes nothing while it runs | capture of a plug-in |
 ## Known problems, from the earlier sessions
 
@@ -35,7 +35,7 @@ tried on a PC the user agrees to use.
   with real sound, and the handoff suspects a power cycle instead. The original was not seen to write anything at
   start-up. The program now writes the boost value (0 or +10 dB) on every connect, which may cure this as well.
 - **Recording in ordinary apps can be silent.** `RecordBridge` puts Mic 1 on the left and Mic 2 on the
-  right of the cable, so an app that reads only the left channel never hears Mic 2: a mono-mix option is
-  needed. The two ends of Hi-Fi Cable at different rates (seen: 48000 / 44100) is the other suspect.
+  right of the cable, so an app that reads only the left channel never hears Mic 2. Since 0.3.0 the System panel
+  can put both mics on both sides (MONO MIX). The two ends of Hi-Fi Cable at different rates (seen: 48000 / 44100) is the other suspect.
 - **Do not go back to:** matching the system cable by `Contains("CABLE Output")` (it caught Hi-Fi Cable and
   shifted the pitch), or capturing only while an ASIO client is open (tried and dropped).
