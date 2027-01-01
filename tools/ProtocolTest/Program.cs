@@ -26,6 +26,14 @@ Check("speaker cut", 0x36, 0x04, 0, "01", s => s.Monitor.SpeakerMute = true);
 Check("headphone mute L", 0x0a, 0x01, 3, "01", s => s.Monitor.PhonesMute = true);
 Check("headphone mute R", 0x0a, 0x01, 4, "01", s => s.Monitor.PhonesMute = true);
 Check("headphone mute off", 0x0a, 0x01, 3, "00", s => { });
+foreach (byte ch in new byte[] { 3, 4 })
+{
+    Check($"headphone level -58 dB, channel {ch}", 0x0a, 0x02, ch, "00C6", s => s.Monitor.PhonesDb = -58);
+    Check($"headphone level -126 dB, channel {ch}", 0x0a, 0x02, ch, "0082", s => s.Monitor.PhonesDb = -126);
+    Check($"headphone knob all the way down, channel {ch}", 0x0a, 0x02, ch, "0080", s => s.Monitor.PhonesDb = Protocol.OffDb);
+}
+Check("speaker level -72 dB", 0x36, 0x12, 0, "00B8", s => s.Monitor.SpeakerDb = -72);
+Check("speaker knob all the way down", 0x36, 0x12, 0, "0080", s => s.Monitor.SpeakerDb = Protocol.OffDb);
 Check("speakers main L", 0x33, 0x06, 0, "14", s => { });
 Check("speakers main R", 0x33, 0x06, 1, "15", s => { });
 Check("speakers cue L", 0x33, 0x06, 0, "10", s => s.Speakers = OutputSource.CueMix);

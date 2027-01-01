@@ -20,7 +20,7 @@ tried on a PC the user agrees to use.
 | --- | --- | --- |
 | Output routing (main / cue / DAW) | yes; the headphones take the main mix from 0x18/0x19, not from the speakers' 0x14/0x15 | DAW THRU codes follow from the descriptor, not captured |
 | Cue solo | yes, its own switch (0x36 / 0x15) | |
-| Headphone level and mute | yes | level write not captured, only read and mute |
+| Headphone level and mute | yes | the original never writes the level, so writing it has to be tried on a card |
 | +10 dB boost | yes, no longer depends on GET_RANGE | |
 | Optical format | yes | |
 | Optical clock | pin 3 for ADAT, pin 2 for S/PDIF (from the descriptor) | needs a real optical signal |

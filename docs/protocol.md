@@ -44,7 +44,7 @@ wValue = selector << 8 | channel, wIndex = entity << 8 | 0. Levels: int16, 1/256
 | --- | --- | --- | --- | --- | --- |
 | 0x01 | 0x00 | 0 | 4 bytes | optical format: 0 = ADAT, 1 = S/PDIF | C |
 | 0x0a | 0x01 | 3, 4 | 1 byte | headphone mute | C |
-| 0x0a | 0x02 | 3, 4 | int16 | headphone level; the original polls channel 3 (0x8000 = off), writing it is an assumption | C, ? |
+| 0x0a | 0x02 | 3, 4 | int16 | headphone level, follows the knob on the card (0x8000 = off); the original only reads it, on channel 3, so writing it is an assumption | C, ? |
 | 0x0b | 0x0b | 1-10 | int16 | +10 dB boost: `00 0a` = on, `00 00` = off; GET stalls | C |
 | 0x0b | 0x0d | 1-10 | 1 byte | phase invert | D, H |
 | 0x0c | 0x02 | 1-4 | int16 | bus masters Main L/R, Cue L/R | D, H |
@@ -95,12 +95,12 @@ MkII and **must not** be used here.
 The card acts on its own; the PC only sees the changed values when it polls. Nothing arrives on the HID endpoint
 with the iD button set to Mono.
 
-- Turning the knob moves the selected output's level. Speakers: 0x36 / 0x12, in steps of 2 dB or more near the
-  bottom, from 0x8000 (off) upwards.
-- Pressing the knob mutes the selected output. Speakers: 0x36 / 0x04 switches.
+- The speaker and headphone buttons choose what the knob controls; the choice itself was not seen in any polled value.
+- Turning the knob moves the selected output's level, from 0x8000 (off) upwards: speakers 0x36 / 0x12, headphones
+  0x0a / 0x02 channel 3.
+- Pressing the knob mutes the selected output: speakers 0x36 / 0x04, headphones 0x0a / 0x01 channel 3.
 - The iD button switches the selector it was given (0x36 / 0x10). Mono: 0x36 / 0x00 switches on each press.
 
 ## Still to be captured
 
-The knob with the headphones selected (level and mute), the HID reports in ScrollControl mode, DAW THRU, the
-optical clock with a real signal, and plug-in.
+The HID reports in ScrollControl mode, DAW THRU, the optical clock with a real signal, and plug-in.

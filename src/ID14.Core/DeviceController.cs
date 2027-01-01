@@ -376,7 +376,7 @@ public sealed class DeviceController : IDisposable
         if (!ok || raw.AsSpan().SequenceEqual(w)) return;
         _written[key] = raw;
         if (twin is RegKey t) _written[t] = raw;
-        _updateFromHardware(s => apply(s, db ?? MixerState.MinDb));
+        _updateFromHardware(s => apply(s, db ?? Protocol.OffDb));
     }
 
     public void Dispose() { _cts.Cancel(); _wake.Set(); _thread.Join(2000); }

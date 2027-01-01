@@ -53,6 +53,9 @@ public static class Protocol
     /// </summary>
     public static int HwMixerInput(int modelInput) => modelInput < 4 ? PhysicalInputs + modelInput : modelInput - 4;
 
+    /// <summary>A level of "off" in dB: encodes to 0x8000, as the card reports a knob turned all the way down.</summary>
+    public const double OffDb = -128;
+
     /// <summary>Encodes dB as the device's signed 8.8 fixed point; null / -inf = 0x8000 (mute).</summary>
     public static short DbToRaw(double? db)
     {

@@ -92,4 +92,4 @@ MI_04 HID (appears as a mouse: the iD button's ScrollControl mode).
 - Install with the card unplugged. Afterwards the card runs on `audientusbaudio` without hanging.
 - The app starts in the notification area without a window; click its iD icon.
 - `tools/Capture/Start-Capture.ps1` records the iD14 only and drops the audio. The software side is captured
-  (`docs/protocol.md`); the knob and buttons on the card, DAW THRU and plug-in are not.
+  (`docs/protocol.md`); so are the knob and buttons on the card. DAW THRU, ScrollControl and plug-in are not.
